@@ -88,6 +88,21 @@
     m.value = mm ? mm[2] : '00';
   }
 
+  /* ---------- 時長顯示 ---------- */
+  function showDuration() {
+    const s = $('start').value, e = $('end').value;
+    const el = $('dur');
+    if ($('allDay').checked || !s || !e) { el.hidden = true; return; }
+    const toM = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+    let d = toM(e) - toM(s);
+    const night = d <= 0;
+    if (night) d += 1440;
+    const h = Math.floor(d / 60), m = d % 60;
+    el.textContent = '共 ' + (h ? h + ' 小時' : '') + (h && m ? ' ' : '') + (m ? m + ' 分' : '') + (night ? '（跨夜）' : '');
+    el.hidden = false;
+  }
+  $('times').addEventListener('change', showDuration);
+
   /* ---------- 表單 ---------- */
   function drawCatSelect() {
     const cur = catValue();
@@ -110,6 +125,7 @@
     $('privHint').hidden = !(c && c.private);
     $('noteLabel').textContent = noteLabel(catValue()) || '地點／備註';
     $('times').hidden = $('allDay').checked;
+    showDuration();
     $('rep').hidden = !$('repeat').checked;
     $('repWrap').hidden = !!editing;
     $('repInfo').textContent = $('repeat').checked ? repeatInfo() : '';
