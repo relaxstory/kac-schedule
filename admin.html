@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;800&family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612170358">
+<link rel="stylesheet" href="style.css?v=202612170405">
 <style>
   h1{font-size:clamp(28px,5vw,40px)}
   .top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
@@ -21,6 +21,9 @@
   .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
   input[type=text],input[type=password],input[type=date],input[type=time],select{
     width:100%;min-height:44px;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+  /* iPhone Safari 的日期欄位有內建最小寬度且置中，會超出外框 */
+  input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:start}
+  input[type=date]::-webkit-date-and-time-value{text-align:start;margin:0}
   .chk{display:flex;align-items:center;gap:8px;font-weight:400;font-size:15px;min-height:32px}
   .chk input{width:20px;height:20px;accent-color:var(--band)}
   .hint{font-size:13px;color:var(--mute);font-weight:400;margin:0}
@@ -193,8 +196,8 @@
 </main>
 <div id="toast" role="status"></div>
 
-<script src="config.js?v=202612170358"></script>
-<script src="common.js?v=202612170358"></script>
-<script src="admin.js?v=202612170358"></script>
+<script src="config.js?v=202612170405"></script>
+<script src="common.js?v=202612170405"></script>
+<script src="admin.js?v=202612170405"></script>
 </body>
 </html>
