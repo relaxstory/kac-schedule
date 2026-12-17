@@ -6,6 +6,8 @@
 
   let pw = '';
   let events = [];
+  let holidays = [];
+  let rule = null;
   let editing = null;
   let month = new Date(today().getFullYear(), today().getMonth(), 1);
 
@@ -182,11 +184,16 @@
   /* ---------- 列表 ---------- */
   async function refresh() {
     try {
-      events = (await api('list')).events;
+      const r = await api('list');
+      events = r.events;
+      holidays = r.holidays || [];
+      rule = r.rule;
+      drawRule();
+      drawHolidays();
     } catch (err) {
       toast(err.message, true);
     }
-    const uniq = k => [...new Set(events.map(e => e[k]).filter(Boolean))].sort();
+    const uniq = k => [...new Set(events.filter(e => !e.auto).map(e => e[k]).filter(Boolean))].sort();
     $('names').innerHTML = uniq('name').map(n => '<option value="' + esc(n) + '">').join('');
     $('notes').innerHTML = uniq('note').map(n => '<option value="' + esc(n) + '">').join('');
     drawList();
@@ -205,6 +212,12 @@
           cur = ev.date;
           const d = parse(cur);
           html += '<h3>' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）</h3>';
+        }
+        if (ev.auto) {
+          html += '<div class="item auto" style="--c:' + color(ev.cat) + '"><span></span>' +
+            '<div class="t"><time>' + esc(timeLabel(ev)) + '</time><span class="cat">' + esc(ev.cat) + '</span><span class="tag">自動排班</span></div>' +
+            '<div class="b"><button type="button" data-off="' + esc(ev.date) + '">這天休假</button></div></div>';
+          return;
         }
         html += '<div class="item' + (editing && editing.id === ev.id ? ' editing' : '') + '" style="--c:' + color(ev.cat) + '">' +
           '<input type="checkbox" data-sel="' + esc(ev.id) + '" aria-label="選取">' +
@@ -241,6 +254,69 @@
     if (ed) startEdit(ed.dataset.edit);
     const dl = e.target.closest('[data-del]');
     if (dl) del([dl.dataset.del]);
+    const off = e.target.closest('[data-off]');
+    if (off) addHol([{ date: off.dataset.off, note: '休假' }]);
+  });
+
+  /* ---------- 自動排班與假日 ---------- */
+  $('ruleDays').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => '<label><input type="checkbox" value="' + d + '"><span>' + WD[d] + '</span></label>').join('');
+
+  function drawRule() {
+    if (!rule) return;
+    $('ruleOn').checked = rule.on;
+    $('ruleStart').value = rule.start;
+    $('ruleEnd').value = rule.end;
+    $('ruleDays').querySelectorAll('input').forEach(x => (x.checked = rule.days.includes(+x.value)));
+  }
+  $('ruleForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const r = {
+      on: $('ruleOn').checked,
+      days: [...$('ruleDays').querySelectorAll('input:checked')].map(x => +x.value),
+      start: $('ruleStart').value,
+      end: $('ruleEnd').value,
+      cat: (rule && rule.cat) || '上班'
+    };
+    if (!r.start || !r.end) { toast('請填上下班時間', true); return; }
+    $('ruleSave').disabled = true;
+    try { await api('setRule', { rule: r }); toast('規則已儲存'); await refresh(); }
+    catch (err) { toast(err.message, true); }
+    finally { $('ruleSave').disabled = false; }
+  });
+
+  function drawHolidays() {
+    const t = ymd(today());
+    const up = holidays.filter(h => h.date >= t);
+    $('holList').innerHTML = up.length
+      ? '<h3>今天以後的假日（' + up.length + '）</h3>' + up.map(h => {
+          const d = parse(h.date);
+          return '<div class="item auto"><span></span><div class="t"><time>' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）</time>' +
+            (h.note ? '<small>' + esc(h.note) + '</small>' : '') + '</div><div class="b"><button type="button" class="danger" data-hdel="' + esc(h.date) + '">移除</button></div></div>';
+        }).join('')
+      : '<p class="hint">今天以後還沒有假日。</p>';
+  }
+
+  async function addHol(list) {
+    try {
+      const r = await api('addHolidays', { holidays: list });
+      toast(r.added ? '已加入 ' + r.added + ' 天假日' : '這些日子已經在假日清單裡');
+      await refresh();
+    } catch (err) { toast(err.message, true); }
+  }
+  $('holForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const from = $('holFrom').value, to = $('holTo').value || from;
+    if (!from || to < from) { toast('日期範圍不正確', true); return; }
+    const list = [];
+    for (let d = parse(from); ymd(d) <= to && list.length <= 366; d = addDays(d, 1)) list.push({ date: ymd(d), note: $('holNote').value.trim() });
+    if (list.length > 366) { toast('一次最多一年', true); return; }
+    addHol(list).then(() => { $('holTo').value = ''; $('holNote').value = ''; });
+  });
+  $('holList').addEventListener('click', async e => {
+    const b = e.target.closest('[data-hdel]');
+    if (!b) return;
+    try { await api('deleteHolidays', { dates: [b.dataset.hdel] }); toast('已移除'); await refresh(); }
+    catch (err) { toast(err.message, true); }
   });
   $('list').addEventListener('change', syncSel);
   $('delSel').addEventListener('click', () => del([...$('list').querySelectorAll('input[data-sel]:checked')].map(x => x.dataset.sel)));
@@ -250,6 +326,7 @@
 
   /* ---------- 開始 ---------- */
   $('date').value = ymd(today());
+  $('holFrom').value = ymd(today());
   syncForm();
   let saved = '';
   try { saved = localStorage.getItem(KEY) || ''; } catch (e) {}

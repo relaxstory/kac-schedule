@@ -20,6 +20,12 @@ const BUSY_LABEL = '忙碌';
 
 const MAX_BATCH = 500;
 
+// 自動排班：規則存在指令碼屬性 WORK_RULE，可以在輸入頁修改
+const HOLIDAY_SHEET = '假日';
+const DEFAULT_RULE = { on: true, days: [1, 2, 3, 4, 5], start: '09:00', end: '18:00', cat: '上班' };
+const AUTO_MONTHS_BACK = 1;   // 自動排班往前產生幾個月
+const AUTO_MONTHS_AHEAD = 12; // 往後產生幾個月
+
 /* ---------- HTTP ---------- */
 
 function doGet(e) {
@@ -32,7 +38,7 @@ function doGet(e) {
     out = JSON.stringify({
       ok: true,
       updated: new Date().toISOString(),
-      events: readEvents_().map(toPublic_)
+      events: allEvents_().map(toPublic_)
     });
     if (out.length < 90000) cache.put('public', out, 120);
   }
@@ -58,7 +64,13 @@ function doPost(e) {
       case 'login':
         return json_({ ok: true });
       case 'list':
-        return json_({ ok: true, events: readEvents_(true) });
+        return json_({ ok: true, events: allEvents_(true), holidays: readHolidays_(), rule: getRule_() });
+      case 'addHolidays':
+        return json_(addHolidays_(req.holidays || []));
+      case 'deleteHolidays':
+        return json_(deleteHolidays_(req.dates || []));
+      case 'setRule':
+        return json_(setRule_(req.rule || {}));
       case 'add':
         return json_(addEvents_(req.events || []));
       case 'update':
@@ -137,6 +149,7 @@ function readEvents_(fillIds) {
 
 function toPublic_(ev) {
   const base = { date: ev.date, start: ev.start, end: ev.end };
+  if (ev.auto) { base.cat = BUSY_LABEL; base.busy = true; return base; }
   if (PRIVATE_CATEGORIES.indexOf(ev.cat) >= 0) {
     base.cat = BUSY_LABEL;
     base.busy = true;
@@ -211,9 +224,132 @@ function stamp_() {
   return Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm');
 }
 
+/* ---------- 自動排班與假日 ---------- */
+
+function getRule_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('WORK_RULE');
+  let r = {};
+  try { r = raw ? JSON.parse(raw) : {}; } catch (e) {}
+  return Object.assign({}, DEFAULT_RULE, r);
+}
+
+function setRule_(r) {
+  const rule = {
+    on: !!r.on,
+    days: (Array.isArray(r.days) ? r.days : []).map(Number).filter(d => d >= 0 && d <= 6),
+    start: normTime_(r.start) || DEFAULT_RULE.start,
+    end: normTime_(r.end) || DEFAULT_RULE.end,
+    cat: String(r.cat || DEFAULT_RULE.cat).trim()
+  };
+  PropertiesService.getScriptProperties().setProperty('WORK_RULE', JSON.stringify(rule));
+  return { ok: true, rule: rule };
+}
+
+function holidaySheet_() {
+  const ss = ss_();
+  let sh = ss.getSheetByName(HOLIDAY_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(HOLIDAY_SHEET, 1);
+    sh.getRange('A:B').setNumberFormat('@');
+    sh.getRange(1, 1, 1, 2).setValues([['日期', '說明']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function readHolidays_() {
+  const sh = holidaySheet_();
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  const seen = {};
+  return sh.getRange(2, 1, last - 1, 2).getDisplayValues()
+    .map(r => ({ date: normDate_(r[0]), note: String(r[1]).trim() }))
+    .filter(h => h.date && !seen[h.date] && (seen[h.date] = true))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function addHolidays_(list) {
+  const have = {};
+  readHolidays_().forEach(h => { have[h.date] = true; });
+  const rows = [];
+  list.forEach(h => {
+    const d = normDate_(h.date);
+    if (d && !have[d]) { have[d] = true; rows.push([d, String(h.note || '').trim()]); }
+  });
+  if (rows.length > MAX_BATCH) return { ok: false, error: '一次最多 ' + MAX_BATCH + ' 天' };
+  if (rows.length) {
+    const sh = holidaySheet_();
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, 2).setNumberFormat('@').setValues(rows);
+  }
+  return { ok: true, added: rows.length };
+}
+
+function deleteHolidays_(dates) {
+  const sh = holidaySheet_();
+  const last = sh.getLastRow();
+  if (last < 2) return { ok: true, deleted: 0 };
+  const want = {};
+  dates.forEach(d => { want[normDate_(d)] = true; });
+  const col = sh.getRange(2, 1, last - 1, 1).getDisplayValues();
+  const rows = [];
+  col.forEach((r, i) => { if (want[normDate_(r[0])]) rows.push(i + 2); });
+  rows.sort((a, b) => b - a).forEach(r => sh.deleteRow(r));
+  return { ok: true, deleted: rows.length };
+}
+
+/** 手動行程＋自動排班 */
+function allEvents_(fillIds) {
+  const events = readEvents_(fillIds);
+  const auto = autoWork_(events, readHolidays_(), getRule_(), new Date());
+  return events.concat(auto).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+}
+
+function toMin_(t) {
+  if (!t) return null;
+  const p = t.split(':');
+  return (+p[0]) * 60 + (+p[1]);
+}
+
+/**
+ * 依規則產生上班行程。以下日子不排：
+ * 假日清單裡的日子，以及上班時段內已經有任何其他行程的日子。
+ */
+function autoWork_(events, holidays, rule, now) {
+  if (!rule.on || !rule.days.length) return [];
+  const ws = toMin_(rule.start), we0 = toMin_(rule.end);
+  const we = we0 > ws ? we0 : we0 + 1440;
+
+  const off = {};
+  holidays.forEach(h => { off[h.date] = true; });
+  events.forEach(ev => {
+    let s = toMin_(ev.start), e = toMin_(ev.end);
+    if (s == null && e == null) { off[ev.date] = true; return; } // 整天
+    if (s == null) s = 0;
+    if (e == null) e = s + 120;
+    if (e <= s) e += 1440;
+    if (s < we && e > ws) off[ev.date] = true;
+  });
+
+  const out = [];
+  const start = new Date(now.getFullYear(), now.getMonth() - AUTO_MONTHS_BACK, 1);
+  const end = new Date(now.getFullYear(), now.getMonth() + AUTO_MONTHS_AHEAD + 1, 0);
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    if (rule.days.indexOf(d.getDay()) < 0) continue;
+    const date = d.getFullYear() + '-' + pad2_(d.getMonth() + 1) + '-' + pad2_(d.getDate());
+    if (off[date]) continue;
+    out.push({ id: 'auto-' + date, auto: true, date: date, start: rule.start, end: rule.end, cat: rule.cat, name: '', note: '' });
+  }
+  return out;
+}
+
 /* ---------- 格式整理（也給舊資料轉換用） ---------- */
 
 function pad2_(n) { return ('0' + n).slice(-2); }
+
+function weekday_(date) {
+  const p = date.split('-');
+  return new Date(+p[0], +p[1] - 1, +p[2]).getDay();
+}
 
 /** 2027-1-16、2027/01/16 → 2027-01-16 */
 function normDate_(v) {
@@ -262,14 +398,23 @@ function migrateOldSheets() {
   ss.getSheets().forEach(s => {
     if (!/^\d{4}$/.test(s.getName()) || s.getLastRow() < 3) return;
     found++;
-    rows = rows.concat(s.getRange(3, 1, s.getLastRow() - 2, 10).getDisplayValues());
+    rows = rows.concat(s.getRange(3, 1, s.getLastRow() - 2, 12).getDisplayValues());
   });
   if (!found) throw new Error('在試算表「' + ss.getName() + '」裡找不到 2026、2027 這類年度分頁，請確認 SPREADSHEET_ID。');
 
-  const events = parseSlotRows_(rows, from);
+  const rule = getRule_();
+  const events = parseSlotRows_(rows, from, rule);
   if (events.length) addEvents_(events);
+
+  // L 欄「假日驗證」有寫的日子轉進假日清單
+  const hol = [];
+  rows.forEach(r => {
+    const d = normDate_(r[0]), note = String(r[11] || '').trim();
+    if (d && d >= from && note) hol.push({ date: d, note: note });
+  });
+  const hr = addHolidays_(hol);
   CacheService.getScriptCache().remove('public');
-  Logger.log('從 ' + found + ' 個年度分頁、' + from + ' 以後，轉換了 ' + events.length + ' 筆行程到「' + ss.getName() + '」的「' + SHEET_NAME + '」分頁');
+  Logger.log('從 ' + found + ' 個年度分頁、' + from + ' 以後，轉換了 ' + events.length + ' 筆行程到「' + ss.getName() + '」的「' + SHEET_NAME + '」分頁，假日 ' + hr.added + ' 天');
 }
 
 /**
@@ -277,7 +422,7 @@ function migrateOldSheets() {
  * G 區段狀態、H 時間（如 1900-2300）、I 劇本、J 備註。
  * 同一天相鄰而且內容一樣的時段合併成一筆。
  */
-function parseSlotRows_(rows, from) {
+function parseSlotRows_(rows, from, rule) {
   const out = [];
   let open = null; // 目前可以往下延伸的行程
   const flush = () => { if (open) out.push(open.ev); open = null; };
@@ -296,6 +441,9 @@ function parseSlotRows_(rows, from) {
     const note = String(r[9] || '').trim();
 
     if (SKIP_STATUS.indexOf(status) >= 0) { flush(); return; }
+
+    // 規則內平日的「W-上班」交給自動排班，不轉
+    if (rule && item === 'W-上班' && !time && rule.days.indexOf(weekday_(date)) >= 0) { flush(); return; }
 
     if (status === CONTINUE_STATUS && open) { // 「上個行程(續)」：延長上一筆
       if (!open.fixedEnd) open.ev.end = SLOT_DEFAULT[slot][1];
