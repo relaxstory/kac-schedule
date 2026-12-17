@@ -1,6 +1,6 @@
 // 網站設定：部署 Apps Script 後，把「網頁應用程式網址」貼到 API_URL。
 window.SCHEDULE_CONFIG = {
-  API_URL: '',
+  API_URL: 'https://script.google.com/macros/s/AKfycbyZLINuK1MwKZlBGlKs-mtqttUYLq0mk6_WjAChBY0shc9RwYMxiE7X0961ElyQh-jnZw/exec',
 
   TITLE: '凱克的行程表',
   IG: 'kac_larpgm', // 留空就不顯示預約資訊
