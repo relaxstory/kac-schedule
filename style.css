@@ -5,10 +5,10 @@
   --mute:light-dark(#6d6166,#a99ca1);
   --line:light-dark(#ebe4e6,#2c2328);
   --soft:light-dark(#f7f3f4,#1d171b);
-  --band:light-dark(#5a0f22,#2a0710);
+  --band:light-dark(#2b4a7a,#172a48);
   --band-ink:#fff4f5;
   --accent:#ff5a6e;
-  --today:light-dark(#fff1f3,#2a141b);
+  --today:light-dark(#edf3fc,#1a2740);
 }
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
