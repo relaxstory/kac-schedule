@@ -8,6 +8,9 @@
  * 密碼放在「專案設定 → 指令碼屬性」，名稱 ADMIN_PASSWORD。
  */
 
+// 試算表 ID（網址 /d/ 和 /edit 中間那段）。這樣不管 Apps Script 綁在哪裡，都會讀寫這個試算表。
+const SPREADSHEET_ID = ''; // 例：'1AbC...xyz'，留空則使用綁定的試算表
+
 const SHEET_NAME = '行程';
 const HEADERS = ['ID', '日期', '開始', '結束', '類別', '名稱', '地點/備註', '更新時間'];
 
@@ -84,8 +87,12 @@ function checkPassword_(pw) {
 
 /* ---------- 資料表 ---------- */
 
+function ss_() {
+  return SPREADSHEET_ID ? SpreadsheetApp.openById(SPREADSHEET_ID) : SpreadsheetApp.getActive();
+}
+
 function sheet_() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
   let sh = ss.getSheetByName(SHEET_NAME);
   if (!sh) {
     sh = ss.insertSheet(SHEET_NAME, 0);
@@ -239,22 +246,25 @@ const SKIP_STATUS = ['', '可預約/指定', '可預約', '可指定'];
  * 舊分頁不會被修改。
  */
 function migrateOldSheets() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
   const sh = sheet_();
   if (sh.getLastRow() > 1) {
     throw new Error('「行程」分頁已經有資料。為避免重複，請先刪除第 2 列以下的資料再執行。');
   }
   let events = [];
+  let found = 0;
   ss.getSheets().forEach(s => {
     const m = s.getName().match(/^(\d{4})-(\d{1,2})$/);
     if (!m) return;
+    found++;
     const grid = s.getRange(1, 1, Math.min(s.getMaxRows(), 150), 8).getDisplayValues();
     events = events.concat(parseMonthGrid_(grid, +m[1], +m[2]));
   });
+  if (!found) throw new Error('在試算表「' + ss.getName() + '」裡找不到 YYYY-MM 月份分頁，請確認 SPREADSHEET_ID。');
   events.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   if (events.length) addEvents_(events);
   CacheService.getScriptCache().remove('public');
-  Logger.log('已轉換 ' + events.length + ' 筆行程到「' + SHEET_NAME + '」分頁');
+  Logger.log('從 ' + found + ' 個月份分頁轉換了 ' + events.length + ' 筆行程到「' + ss.getName() + '」的「' + SHEET_NAME + '」分頁');
 }
 
 /** 把一個月曆分頁（前 8 欄的顯示值）轉成行程陣列。 */
