@@ -53,6 +53,27 @@
   }
   $('loginForm').addEventListener('submit', e => { e.preventDefault(); login($('pw').value); });
 
+  /* ---------- 24 小時制時間選單 ---------- */
+  const two = n => String(n).padStart(2, '0');
+  document.querySelectorAll('.tsel').forEach(box => {
+    const id = box.dataset.for;
+    const hours = '<option value="">--</option>' + Array.from({ length: 24 }, (_, h) => '<option>' + two(h) + '</option>').join('');
+    const mins = Array.from({ length: 12 }, (_, m) => '<option>' + two(m * 5) + '</option>').join('');
+    box.innerHTML = '<select aria-label="時">' + hours + '</select><span>:</span><select aria-label="分">' + mins + '</select>';
+    box.addEventListener('change', () => {
+      const [h, m] = box.querySelectorAll('select');
+      $(id).value = h.value ? h.value + ':' + m.value : '';
+    });
+  });
+  function setTime(id, v) {
+    $(id).value = v || '';
+    const [h, m] = document.querySelector('.tsel[data-for="' + id + '"]').querySelectorAll('select');
+    const mm = /^(\d{2}):(\d{2})$/.exec(v || '');
+    h.value = mm ? mm[1] : '';
+    if (mm && ![...m.options].some(o => o.value === mm[2])) m.add(new Option(mm[2]));
+    m.value = mm ? mm[2] : '00';
+  }
+
   /* ---------- 表單 ---------- */
   function drawCatSelect() {
     const cur = catValue();
@@ -122,8 +143,8 @@
   function fillForm(ev) {
     $('date').value = ev.date;
     $('allDay').checked = !ev.start && !ev.end;
-    $('start').value = ev.start;
-    $('end').value = ev.end;
+    setTime('start', ev.start);
+    setTime('end', ev.end);
     const known = getCats().some(c => c.name === ev.cat);
     $('cat').value = known ? ev.cat : OTHER;
     $('catOther').value = known ? '' : ev.cat;
@@ -277,8 +298,8 @@
   function drawRule() {
     if (!rule) return;
     $('ruleOn').checked = rule.on;
-    $('ruleStart').value = rule.start;
-    $('ruleEnd').value = rule.end;
+    setTime('ruleStart', rule.start);
+    setTime('ruleEnd', rule.end);
     $('ruleDays').querySelectorAll('input').forEach(x => (x.checked = rule.days.includes(+x.value)));
   }
   $('ruleForm').addEventListener('submit', async e => {

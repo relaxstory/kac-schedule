@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;800&family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612170336">
+<link rel="stylesheet" href="style.css?v=202612170348">
 <style>
   h1{font-size:clamp(28px,5vw,40px)}
   .top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
@@ -52,6 +52,11 @@
   .item small{color:var(--mute)}
   .item .b{display:flex;gap:4px}
   .col{display:grid;gap:24px}
+  .tl{display:grid;gap:4px}
+  .tl .lb{font-size:14px;font-weight:700}
+  .tsel{display:flex;align-items:center;gap:4px}
+  .tsel select{flex:1;padding-inline:8px}
+  .tsel span{font-weight:700}
   .imp{display:flex;gap:8px;align-items:flex-end;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
   .imp label{flex:1}
   .imp input{width:100%;min-height:44px;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
@@ -102,8 +107,8 @@
         <label>日期<input type="date" id="date" required></label>
         <label class="chk"><input type="checkbox" id="allDay">整天</label>
         <div class="row" id="times">
-          <label>開始<input type="time" id="start" step="300"></label>
-          <label>結束<input type="time" id="end" step="300"></label>
+          <div class="tl"><span class="lb">開始</span><div class="tsel" data-for="start"></div><input type="hidden" id="start"></div>
+          <div class="tl"><span class="lb">結束</span><div class="tsel" data-for="end"></div><input type="hidden" id="end"></div>
         </div>
         <p class="hint">結束時間早於開始時間，代表跨過午夜，例如 19:00–02:00。</p>
         <label>類別<select id="cat"></select></label>
@@ -136,8 +141,8 @@
         <label class="chk"><input type="checkbox" id="ruleOn">啟用：在這些日子自動排「上班」</label>
         <div class="wds" id="ruleDays"></div>
         <div class="row">
-          <label>開始<input type="time" id="ruleStart" step="300"></label>
-          <label>結束<input type="time" id="ruleEnd" step="300"></label>
+          <div class="tl"><span class="lb">開始</span><div class="tsel" data-for="ruleStart"></div><input type="hidden" id="ruleStart"></div>
+          <div class="tl"><span class="lb">結束</span><div class="tsel" data-for="ruleEnd"></div><input type="hidden" id="ruleEnd"></div>
         </div>
         <p class="hint">假日清單裡的日子，以及上班時間內已經有其他行程的日子，整天都不排上班。</p>
         <div class="acts"><button class="pri" id="ruleSave">儲存規則</button></div>
@@ -188,8 +193,8 @@
 </main>
 <div id="toast" role="status"></div>
 
-<script src="config.js?v=202612170336"></script>
-<script src="common.js?v=202612170336"></script>
-<script src="admin.js?v=202612170336"></script>
+<script src="config.js?v=202612170348"></script>
+<script src="common.js?v=202612170348"></script>
+<script src="admin.js?v=202612170348"></script>
 </body>
 </html>
