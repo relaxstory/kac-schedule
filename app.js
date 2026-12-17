@@ -21,7 +21,7 @@
       const s = Math.max(sp.s, T0), e = Math.min(sp.e, C.DAY_END * 60);
       if (e <= s) return '';
       const left = (s - T0) / (HOURS * 60) * 100, width = (e - s) / (HOURS * 60) * 100;
-      const label = ev.busy ? '忙碌' : (ev.name || ev.cat);
+      const label = ev.busy ? '忙碌' : ev.cat;
       const tip = timeLabel(ev) + ' ' + (ev.busy ? '忙碌' : [ev.cat, ev.name, ev.note].filter(Boolean).join(' · '));
       return '<div class="blk' + (ev.busy ? ' busy' : '') + '" style="--c:' + color(ev.cat) + ';left:' + left.toFixed(3) +
         '%;width:' + width.toFixed(3) + '%" title="' + esc(tip) + '">' + (mini ? '' : '<span>' + esc(label) + '</span>') + '</div>';
