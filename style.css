@@ -64,10 +64,16 @@ main.wrap{padding-top:20px;padding-bottom:48px}
 .evs .free i{background:transparent;border:1.5px dashed var(--mute)}
 
 /* 月檢視 */
-.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.hint{margin:0 0 10px;color:var(--mute);font-size:14px}
+.back{min-height:44px;padding:0 14px;margin-bottom:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+.back:hover{border-color:var(--mute)}
+.month{display:grid;gap:6px}
+.mhd,.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.wk{border-radius:12px;padding:3px;margin:-3px;cursor:pointer}
+.wk:hover,.wk:focus-visible{background:var(--today)}
+.wk:hover .cell:not(.out){border-color:var(--accent)}
 .month .wd{text-align:center;font-size:13px;color:var(--mute);padding:4px 0}
-.cell{display:flex;flex-direction:column;gap:6px;text-align:start;min-height:112px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
-.cell:hover{border-color:var(--mute)}
+.cell{display:flex;flex-direction:column;gap:6px;min-height:112px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .cell.out{visibility:hidden}
 .cell.past{opacity:.5}
 .cell.today{border:2px solid var(--accent);background:var(--today)}
@@ -86,7 +92,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:13px;padding
   .dh .m{display:none}
   .axis span:nth-child(even){display:none}
   .bar .range{order:-1;flex-basis:100%;margin:0}
-  .month{gap:3px}
+  .month,.mhd,.wk{gap:3px}
   .cell{min-height:64px;padding:5px;gap:4px}
   .cell ul{display:none}
   .cell b{font-size:14px}

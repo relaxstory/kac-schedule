@@ -5,8 +5,7 @@
   const T0 = C.DAY_START * 60;
 
   let byDate = {};
-  let view = 'week';
-  try { view = localStorage.getItem('kac-view') || 'week'; } catch (e) {}
+  let view = 'month';
   let anchor = today();
 
   document.title = C.TITLE;
@@ -35,7 +34,8 @@
     for (let h = C.DAY_START; h <= C.DAY_END; h += 2) {
       axis += '<span style="left:' + ((h - C.DAY_START) / HOURS * 100) + '%">' + pad(h % 24) + '</span>';
     }
-    let html = '<div class="week" style="--hours:' + HOURS + '"><div class="axis" aria-hidden="true">' + axis + '</div>';
+    let html = '<button class="back" id="back">‹ 回到 ' + (anchor.getMonth() + 1) + ' 月月曆</button>' +
+      '<div class="week" style="--hours:' + HOURS + '"><div class="axis" aria-hidden="true">' + axis + '</div>';
     for (let i = 0; i < 7; i++) {
       const d = addDays(start, i), key = ymd(d);
       const list = (byDate[key] || []).slice().sort((a, b) => span(a).s - span(b).s);
@@ -56,16 +56,22 @@
     const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
     const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
     const t = ymd(today());
-    let html = '<div class="month" style="--hours:' + HOURS + '">' + ['一', '二', '三', '四', '五', '六', '日'].map(w => '<div class="wd">' + w + '</div>').join('');
-    for (let d = monday(first); d <= last || d.getDay() !== 1; d = addDays(d, 1)) {
-      const key = ymd(d), out = d.getMonth() !== first.getMonth();
-      const list = (byDate[key] || []).slice().sort((a, b) => span(a).s - span(b).s);
-      const lis = list.slice(0, 3).map(ev => '<li class="' + (ev.busy ? 'busy' : '') + '" style="--c:' + color(ev.cat) + '">' +
-        esc((ev.start || '整天') + ' ' + (ev.busy ? '忙碌' : (ev.name || ev.cat))) + '</li>').join('') +
-        (list.length > 3 ? '<li style="--c:transparent">還有 ' + (list.length - 3) + ' 筆</li>' : '');
-      html += '<button class="cell' + (out ? ' out' : '') + (key === t ? ' today' : '') + (key < t ? ' past' : '') + '" data-d="' + key +
-        '"' + (out ? ' tabindex="-1" aria-hidden="true"' : ' aria-label="' + (d.getMonth() + 1) + '月' + d.getDate() + '日，' + list.length + ' 筆行程"') +
-        '><b>' + d.getDate() + '</b><div class="track">' + blocks(list, true) + '</div><ul>' + lis + '</ul></button>';
+    let html = '<p class="hint">點一週，查看每天的詳細時間</p><div class="month" style="--hours:' + HOURS + '">' +
+      '<div class="mhd">' + ['一', '二', '三', '四', '五', '六', '日'].map(w => '<div class="wd">' + w + '</div>').join('') + '</div>';
+    for (let w = monday(first); w <= last; w = addDays(w, 7)) {
+      const we = addDays(w, 6);
+      html += '<div class="wk" role="button" tabindex="0" data-w="' + ymd(w) + '" aria-label="查看 ' + (w.getMonth() + 1) + '/' + w.getDate() +
+        ' – ' + (we.getMonth() + 1) + '/' + we.getDate() + ' 這週">';
+      for (let i = 0; i < 7; i++) {
+        const d = addDays(w, i), key = ymd(d), out = d.getMonth() !== first.getMonth();
+        const list = (byDate[key] || []).slice().sort((a, b) => span(a).s - span(b).s);
+        const lis = list.slice(0, 3).map(ev => '<li class="' + (ev.busy ? 'busy' : '') + '" style="--c:' + color(ev.cat) + '">' +
+          esc((ev.start || '整天') + ' ' + (ev.busy ? '忙碌' : (ev.name || ev.cat))) + '</li>').join('') +
+          (list.length > 3 ? '<li style="--c:transparent">還有 ' + (list.length - 3) + ' 筆</li>' : '');
+        html += '<div class="cell' + (out ? ' out' : '') + (key === t ? ' today' : '') + (key < t ? ' past' : '') + '">' +
+          '<b>' + d.getDate() + '</b><div class="track">' + blocks(list, true) + '</div><ul>' + lis + '</ul></div>';
+      }
+      html += '</div>';
     }
     return html + '</div>';
   }
@@ -90,7 +96,6 @@
   }
   function setView(v) {
     view = v;
-    try { localStorage.setItem('kac-view', v); } catch (e) {}
     render();
   }
 
@@ -100,8 +105,13 @@
   $('vWeek').addEventListener('click', () => setView('week'));
   $('vMonth').addEventListener('click', () => setView('month'));
   $('view').addEventListener('click', e => {
-    const cell = e.target.closest('.cell[data-d]');
-    if (cell) { anchor = parse(cell.dataset.d); setView('week'); scrollTo({ top: 0 }); }
+    const wk = e.target.closest('.wk[data-w]');
+    if (wk) { anchor = parse(wk.dataset.w); setView('week'); scrollTo({ top: 0 }); }
+    if (e.target.closest('#back')) setView('month');
+  });
+  $('view').addEventListener('keydown', e => {
+    const wk = e.target.closest('.wk[data-w]');
+    if (wk && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); wk.click(); }
   });
   addEventListener('keydown', e => {
     if (e.target.closest('input,select,textarea')) return;
