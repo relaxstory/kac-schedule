@@ -13,7 +13,8 @@
 const SPREADSHEET_ID = '1_78Ih1DbmHineNBDDQhZ7x-FJfBevtK2dSUWVlSumDs'; // 例：'1AbC...xyz'，留空則使用綁定的試算表
 
 const SHEET_NAME = '行程';
-const HEADERS = ['ID', '日期', '開始', '結束', '類別', '名稱', '地點/備註', '更新時間'];
+const HEADERS = ['ID', '日期', '開始', '結束', '類別', '名稱', '地點/備註', '更新時間', '預約玩家'];
+// 「預約玩家」只在輸入頁看得到；toPublic_ 不會輸出它。
 
 // 類別存在「類別」分頁，可以在輸入頁管理。私人類別在公開頁只顯示「忙碌」，名稱與備註不會送出。
 const CAT_SHEET = '類別';
@@ -122,12 +123,16 @@ function sheet_() {
   let sh = ss.getSheetByName(SHEET_NAME);
   if (!sh) {
     sh = ss.insertSheet(SHEET_NAME, 0);
-    sh.getRange('A:H').setNumberFormat('@'); // 全部存成文字，避免被轉成日期格式
+    sh.getRange('A:I').setNumberFormat('@'); // 全部存成文字，避免被轉成日期格式
     sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
     sh.setFrozenRows(1);
     sh.setColumnWidth(1, 80);
     sh.setColumnWidth(6, 180);
     sh.setColumnWidth(7, 140);
+  } else if (sh.getRange(1, 9).getDisplayValue() !== HEADERS[8]) {
+    // 舊的分頁沒有「預約玩家」欄：補上標題
+    sh.getRange('I:I').setNumberFormat('@');
+    sh.getRange(1, 9).setValue(HEADERS[8]).setFontWeight('bold');
   }
   return sh;
 }
@@ -137,7 +142,7 @@ function readEvents_(fillIds) {
   const sh = sheet_();
   const last = sh.getLastRow();
   if (last < 2) return [];
-  const rows = sh.getRange(2, 1, last - 1, 7).getDisplayValues();
+  const rows = sh.getRange(2, 1, last - 1, 9).getDisplayValues();
   const events = [];
   rows.forEach((r, i) => {
     const date = normDate_(r[1]);
@@ -154,7 +159,8 @@ function readEvents_(fillIds) {
       end: normTime_(r[3]),
       cat: String(r[4]).trim(),
       name: String(r[5]).trim(),
-      note: String(r[6]).trim()
+      note: String(r[6]).trim(),
+      player: String(r[8]).trim()
     });
   });
   events.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
@@ -186,7 +192,8 @@ function clean_(ev) {
     normTime_(ev.end),
     cat,
     String(ev.name || '').trim(),
-    String(ev.note || '').trim()
+    String(ev.note || '').trim(),
+    String(ev.player || '').trim()
   ];
 }
 
@@ -194,7 +201,7 @@ function addEvents_(list) {
   if (!Array.isArray(list) || !list.length) return { ok: false, error: '沒有要新增的行程' };
   if (list.length > MAX_BATCH) return { ok: false, error: '一次最多新增 ' + MAX_BATCH + ' 筆' };
   const now = stamp_();
-  const rows = list.map(ev => [newId_()].concat(clean_(ev), [now]));
+  const rows = list.map(ev => { const v = clean_(ev); return [newId_()].concat(v.slice(0, 6), [now, v[6]]); });
   ensureCategories_(rows.map(r => r[4]));
   const sh = sheet_();
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEADERS.length).setNumberFormat('@').setValues(rows);
@@ -206,7 +213,7 @@ function updateEvent_(ev) {
   if (!row) return { ok: false, error: '找不到這筆行程，可能已被刪除' };
   const vals = clean_(ev);
   ensureCategories_([vals[3]]);
-  sheet_().getRange(row, 2, 1, 7).setValues([vals.concat([stamp_()])]);
+  sheet_().getRange(row, 2, 1, 8).setValues([vals.slice(0, 6).concat([stamp_(), vals[6]])]);
   return { ok: true };
 }
 

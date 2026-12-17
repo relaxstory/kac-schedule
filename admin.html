@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;800&family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612170530">
+<link rel="stylesheet" href="style.css?v=202612170556">
 <style>
   h1{font-size:clamp(28px,5vw,40px)}
   .top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
@@ -133,6 +133,7 @@
         <p class="hint" id="privHint" hidden>這個類別在公開頁只會顯示「忙碌」。</p>
         <label>名稱（劇本名）<input type="text" id="name" list="names" autocomplete="off"></label>
         <label><span id="noteLabel">地點／備註</span><input type="text" id="note" list="notes" autocomplete="off"></label>
+        <label id="playerWrap" hidden>預約玩家 <small class="hint">（內部紀錄，不會公開）</small><input type="text" id="player" autocomplete="off"></label>
         <datalist id="names"></datalist>
         <datalist id="notes"></datalist>
 
@@ -210,8 +211,8 @@
 </main>
 <div id="toast" role="status"></div>
 
-<script src="config.js?v=202612170530"></script>
-<script src="common.js?v=202612170530"></script>
-<script src="admin.js?v=202612170530"></script>
+<script src="config.js?v=202612170556"></script>
+<script src="common.js?v=202612170556"></script>
+<script src="admin.js?v=202612170556"></script>
 </body>
 </html>

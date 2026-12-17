@@ -56,6 +56,7 @@
   /* ---------- 備註前綴（店家: / 地點:） ---------- */
   const LABELS = C.NOTE_LABELS || {};
   const noteLabel = cat => LABELS[cat] || '';
+  const hasPlayer = cat => (C.PLAYER_CATS || []).includes(cat);
   const PREFIX_RE = new RegExp('^\\s*(' + Object.values(LABELS).map(l => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\s*[:：]\\s*');
   function stripPrefix(note) {
     return Object.keys(LABELS).length ? String(note || '').replace(PREFIX_RE, '') : String(note || '');
@@ -124,6 +125,7 @@
     const c = getCats().find(x => x.name === catValue());
     $('privHint').hidden = !(c && c.private);
     $('noteLabel').textContent = noteLabel(catValue()) || '地點／備註';
+    $('playerWrap').hidden = !hasPlayer(catValue());
     $('times').hidden = $('allDay').checked;
     showDuration();
     $('rep').hidden = !$('repeat').checked;
@@ -163,7 +165,8 @@
       end: $('allDay').checked ? '' : $('end').value,
       cat: catValue(),
       name: $('name').value.trim(),
-      note: withPrefix(catValue(), $('note').value)
+      note: withPrefix(catValue(), $('note').value),
+      player: hasPlayer(catValue()) ? $('player').value.trim() : ''
     };
     if (!ev.date) throw new Error('請選日期');
     if (!ev.cat) throw new Error('請填類別');
@@ -181,6 +184,7 @@
     $('catOther').value = known ? '' : ev.cat;
     $('name').value = ev.name;
     $('note').value = stripPrefix(ev.note);
+    $('player').value = ev.player || '';
     $('repeat').checked = false;
   }
 
@@ -202,6 +206,7 @@
     $('cancel').hidden = true;
     $('name').value = '';
     $('note').value = '';
+    $('player').value = '';
     syncForm();
     drawList();
   }
@@ -231,6 +236,7 @@
         $('repeat').checked = false;
         $('name').value = '';
         $('note').value = '';
+    $('player').value = '';
         month = new Date(parse(ev.date).getFullYear(), parse(ev.date).getMonth(), 1);
         syncForm();
       }
@@ -292,7 +298,7 @@
         html += '<div class="item' + (editing && editing.id === ev.id ? ' editing' : '') + '" style="--c:' + color(ev.cat) + '">' +
           '<input type="checkbox" data-sel="' + esc(ev.id) + '" aria-label="選取">' +
           '<div class="t"><time>' + esc(timeLabel(ev)) + '</time><span class="cat">' + esc(ev.cat) + '</span>' +
-          (ev.name ? '<span>' + esc(ev.name) + '</span>' : '') + (ev.note ? '<small>' + esc(ev.note) + '</small>' : '') + '</div>' +
+          (ev.name ? '<span>' + esc(ev.name) + '</span>' : '') + (ev.note ? '<small>' + esc(ev.note) + '</small>' : '') + (ev.player ? '<small>玩家: ' + esc(ev.player) + '</small>' : '') + '</div>' +
           '<div class="b"><button type="button" data-edit="' + esc(ev.id) + '">修改</button>' +
           '<button type="button" class="danger" data-del="' + esc(ev.id) + '">刪除</button></div></div>';
         }
