@@ -265,6 +265,7 @@
     drawList();
   }
 
+  let pastOpen = false;
   function drawList() {
     $('mLabel').textContent = month.getFullYear() + ' 年 ' + (month.getMonth() + 1) + ' 月';
     const prefix = ymd(month).slice(0, 7);
@@ -272,8 +273,12 @@
     if (!list.length) {
       $('list').innerHTML = '<p class="hint">這個月還沒有行程。</p>';
     } else {
-      let html = '', cur = '';
+      const todayStr = ymd(today());
+      let html = '', past = '', cur = '', days = 0, pastN = 0;
       list.forEach(ev => {
+        if (ev.date < todayStr) { pastN++; if (ev.date !== cur) days++; }
+        const before = html;
+        html = '';
         if (ev.date !== cur) {
           cur = ev.date;
           const d = parse(cur);
@@ -283,15 +288,20 @@
           html += '<div class="item auto" style="--c:' + color(ev.cat) + '"><span></span>' +
             '<div class="t"><time>' + esc(timeLabel(ev)) + '</time><span class="cat">' + esc(ev.cat) + '</span><span class="tag">自動排班</span></div>' +
             '<div class="b"><button type="button" data-off="' + esc(ev.date) + '">這天休假</button></div></div>';
-          return;
-        }
+        } else {
         html += '<div class="item' + (editing && editing.id === ev.id ? ' editing' : '') + '" style="--c:' + color(ev.cat) + '">' +
           '<input type="checkbox" data-sel="' + esc(ev.id) + '" aria-label="選取">' +
           '<div class="t"><time>' + esc(timeLabel(ev)) + '</time><span class="cat">' + esc(ev.cat) + '</span>' +
           (ev.name ? '<span>' + esc(ev.name) + '</span>' : '') + (ev.note ? '<small>' + esc(ev.note) + '</small>' : '') + '</div>' +
           '<div class="b"><button type="button" data-edit="' + esc(ev.id) + '">修改</button>' +
           '<button type="button" class="danger" data-del="' + esc(ev.id) + '">刪除</button></div></div>';
+        }
+        if (ev.date < todayStr) { past += html; html = before; } else html = before + html;
       });
+      if (past && !html) html = past;
+      else if (past) {
+        html = '<details class="past"' + (pastOpen ? ' open' : '') + '><summary>已過去的 ' + days + ' 天（' + pastN + ' 筆）</summary>' + past + '</details>' + html;
+      }
       $('list').innerHTML = html;
     }
     syncSel();
@@ -402,6 +412,7 @@
     catch (err) { toast(err.message, true); }
   });
   $('list').addEventListener('change', syncSel);
+  $('list').addEventListener('toggle', e => { if (e.target.matches('details.past')) pastOpen = e.target.open; }, true);
   $('delSel').addEventListener('click', () => del([...$('list').querySelectorAll('input[data-sel]:checked')].map(x => x.dataset.sel)));
   $('mPrev').addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); drawList(); });
   $('mNext').addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); drawList(); });
