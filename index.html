@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>凱克的行程表</title>
+<meta name="description" content="凱克的行程表：每天的時間軸標出已經排定的時段，空白時段可以預約。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;800&family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1 id="title">凱克的行程表</h1>
+    <p class="sub" id="sub">色塊是已經有行程的時段，空白時段都可以預約。</p>
+    <div class="bar">
+      <button class="btn" id="prev" aria-label="上一頁">‹</button>
+      <button class="btn" id="next" aria-label="下一頁">›</button>
+      <button class="btn" id="now">今天</button>
+      <span class="range" id="range"></span>
+      <div class="seg" role="group" aria-label="檢視">
+        <button id="vWeek" aria-pressed="true">週</button>
+        <button id="vMonth" aria-pressed="false">月</button>
+      </div>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div id="view"><p class="msg">讀取行程中…</p></div>
+</main>
+<footer><div class="wrap" id="foot"></div></footer>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

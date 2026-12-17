@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行程輸入</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;800&family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+  h1{font-size:clamp(28px,5vw,40px)}
+  .top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+  .top a{color:var(--band-ink);font-weight:700}
+  .grid{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:24px;align-items:start}
+  .card{border:1px solid var(--line);border-radius:14px;padding:18px;background:var(--bg)}
+  .card h2{font-size:19px;margin:0 0 14px}
+  form{display:grid;gap:14px}
+  label{display:grid;gap:4px;font-size:14px;font-weight:700}
+  .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+  input[type=text],input[type=password],input[type=date],input[type=time],select{
+    width:100%;min-height:44px;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+  .chk{display:flex;align-items:center;gap:8px;font-weight:400;font-size:15px;min-height:32px}
+  .chk input{width:20px;height:20px;accent-color:var(--band)}
+  .hint{font-size:13px;color:var(--mute);font-weight:400;margin:0}
+  .rep{border:1px dashed var(--line);border-radius:10px;padding:12px;display:grid;gap:10px}
+  .wds{display:flex;flex-wrap:wrap;gap:6px}
+  .wds label{display:block}
+  .wds input{position:absolute;opacity:0}
+  .wds span{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);font-weight:700;cursor:pointer}
+  .wds input:checked+span{background:var(--band);color:var(--band-ink);border-color:var(--band)}
+  .wds input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
+  .acts{display:flex;gap:8px;flex-wrap:wrap}
+  .pri,.sec{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--band);font-weight:700}
+  .pri{background:var(--band);color:var(--band-ink)}
+  .sec{background:transparent;color:var(--ink);border-color:var(--line)}
+  .danger{color:#c8102e}
+  .pri:disabled,.sec:disabled{opacity:.5;cursor:default}
+  .mnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .mnav b{font-size:18px;margin-inline-end:auto}
+  .mnav .sec{padding:0 12px}
+  .list{display:grid;gap:2px}
+  .list h3{font-size:14px;color:var(--mute);margin:14px 0 4px}
+  .item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 6px;border-radius:10px}
+  .item:hover{background:var(--soft)}
+  .item.editing{background:var(--today);outline:2px solid var(--accent)}
+  .item input{width:20px;height:20px}
+  .item .t{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+  .item time{font-weight:700;font-variant-numeric:tabular-nums}
+  .item .cat{color:var(--c);font-weight:700}
+  .item small{color:var(--mute)}
+  .item .b{display:flex;gap:4px}
+  .item .b button{min-height:40px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:transparent;font-size:14px}
+  #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;
+    font-size:15px;opacity:0;pointer-events:none;max-width:90vw}
+  #toast.on{opacity:1}
+  #toast.err{background:#c8102e;color:#fff}
+  [hidden]{display:none!important}
+  @media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div>
+      <h1>行程輸入</h1>
+      <p class="sub">新增或修改後，公開行程表重新整理就會更新（最多約 2 分鐘快取）。</p>
+    </div>
+    <a href="./">查看公開行程表 →</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card" id="login" style="max-width:420px">
+    <h2>登入</h2>
+    <form id="loginForm">
+      <label>密碼<input type="password" id="pw" autocomplete="current-password" required></label>
+      <label class="chk"><input type="checkbox" id="remember" checked>在這台裝置記住密碼</label>
+      <div class="acts"><button class="pri" id="loginBtn">登入</button></div>
+    </form>
+  </section>
+
+  <div class="grid" id="app" hidden>
+    <section class="card">
+      <h2 id="formTitle">新增行程</h2>
+      <form id="ev">
+        <label>日期<input type="date" id="date" required></label>
+        <label class="chk"><input type="checkbox" id="allDay">整天</label>
+        <div class="row" id="times">
+          <label>開始<input type="time" id="start" step="300"></label>
+          <label>結束<input type="time" id="end" step="300"></label>
+        </div>
+        <p class="hint">結束時間早於開始時間，代表跨過午夜，例如 19:00–02:00。</p>
+        <label>類別<select id="cat"></select></label>
+        <label id="catOtherWrap" hidden>自訂類別<input type="text" id="catOther"></label>
+        <p class="hint" id="privHint" hidden>這個類別在公開頁只會顯示「忙碌」。</p>
+        <label>名稱（劇本名）<input type="text" id="name" list="names" autocomplete="off"></label>
+        <label>地點／備註<input type="text" id="note" list="notes" autocomplete="off"></label>
+        <datalist id="names"></datalist>
+        <datalist id="notes"></datalist>
+
+        <div id="repWrap">
+          <label class="chk"><input type="checkbox" id="repeat">重複</label>
+          <div class="rep" id="rep" hidden>
+            <div class="wds" id="wds"></div>
+            <label>直到<input type="date" id="until"></label>
+            <p class="hint" id="repInfo"></p>
+          </div>
+        </div>
+
+        <div class="acts">
+          <button class="pri" id="save">新增</button>
+          <button class="sec" type="button" id="cancel" hidden>取消修改</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="mnav">
+        <b id="mLabel"></b>
+        <button class="sec" type="button" id="mPrev" aria-label="上個月">‹</button>
+        <button class="sec" type="button" id="mNext" aria-label="下個月">›</button>
+        <button class="sec" type="button" id="reload">重新讀取</button>
+        <button class="sec danger" type="button" id="delSel" disabled>刪除選取</button>
+      </div>
+      <div class="list" id="list"></div>
+    </section>
+  </div>
+</main>
+<div id="toast" role="status"></div>
+
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

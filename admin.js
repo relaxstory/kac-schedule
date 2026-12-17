@@ -1,0 +1,257 @@
+{
+  const { C, WD, ymd, parse, addDays, today, esc, color, span, timeLabel } = window.S;
+  const $ = id => document.getElementById(id);
+  const KEY = 'kac-admin-pw';
+  const OTHER = '__other';
+
+  let pw = '';
+  let events = [];
+  let editing = null;
+  let month = new Date(today().getFullYear(), today().getMonth(), 1);
+
+  /* ---------- API ---------- */
+  async function api(action, extra) {
+    if (!C.API_URL) throw new Error('config.js 還沒填 API_URL');
+    const res = await fetch(C.API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ action, password: pw }, extra))
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '失敗');
+    return data;
+  }
+
+  let toastTimer;
+  function toast(msg, err) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.className = 'on' + (err ? ' err' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (t.className = ''), err ? 5000 : 2500);
+  }
+
+  /* ---------- 登入 ---------- */
+  async function login(p, quiet) {
+    pw = p;
+    $('loginBtn').disabled = true;
+    try {
+      await api('login');
+      try { $('remember').checked ? localStorage.setItem(KEY, p) : localStorage.removeItem(KEY); } catch (e) {}
+      $('login').hidden = true;
+      $('app').hidden = false;
+      await refresh();
+    } catch (err) {
+      if (!quiet) toast(err.message, true);
+      try { localStorage.removeItem(KEY); } catch (e) {}
+    } finally {
+      $('loginBtn').disabled = false;
+    }
+  }
+  $('loginForm').addEventListener('submit', e => { e.preventDefault(); login($('pw').value); });
+
+  /* ---------- 表單 ---------- */
+  $('cat').innerHTML = C.CATEGORIES.map(c => '<option>' + esc(c.name) + '</option>').join('') + '<option value="' + OTHER + '">其他…</option>';
+  $('wds').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => '<label><input type="checkbox" value="' + d + '"><span>' + WD[d] + '</span></label>').join('');
+
+  function catValue() {
+    return $('cat').value === OTHER ? $('catOther').value.trim() : $('cat').value;
+  }
+  function syncForm() {
+    const other = $('cat').value === OTHER;
+    $('catOtherWrap').hidden = !other;
+    const c = C.CATEGORIES.find(x => x.name === catValue());
+    $('privHint').hidden = !(c && c.private);
+    $('times').hidden = $('allDay').checked;
+    $('rep').hidden = !$('repeat').checked;
+    $('repWrap').hidden = !!editing;
+    $('repInfo').textContent = $('repeat').checked ? repeatInfo() : '';
+  }
+  ['cat', 'allDay', 'repeat', 'until', 'date', 'catOther'].forEach(id => $(id).addEventListener('input', syncForm));
+  $('wds').addEventListener('change', syncForm);
+  $('repeat').addEventListener('change', () => {
+    if ($('repeat').checked && $('date').value) {
+      const d = parse($('date').value);
+      if (![...$('wds').querySelectorAll('input:checked')].length) $('wds').querySelector('input[value="' + d.getDay() + '"]').checked = true;
+      if (!$('until').value) $('until').value = ymd(addDays(d, 27));
+    }
+    syncForm();
+  });
+
+  function repeatDates() {
+    const from = $('date').value, to = $('until').value;
+    const days = [...$('wds').querySelectorAll('input:checked')].map(x => +x.value);
+    if (!from || !to || to < from || !days.length) return [];
+    const out = [];
+    for (let d = parse(from); ymd(d) <= to && out.length < 501; d = addDays(d, 1)) if (days.includes(d.getDay())) out.push(ymd(d));
+    return out;
+  }
+  function repeatInfo() {
+    const ds = repeatDates();
+    if (!ds.length) return '選擇星期幾和結束日期';
+    if (ds.length > 500) return '一次最多 500 筆，請縮短期間';
+    return '會建立 ' + ds.length + ' 筆：' + ds.slice(0, 4).map(s => +s.slice(5, 7) + '/' + +s.slice(8)).join('、') + (ds.length > 4 ? '…' : '');
+  }
+
+  function readForm() {
+    const ev = {
+      date: $('date').value,
+      start: $('allDay').checked ? '' : $('start').value,
+      end: $('allDay').checked ? '' : $('end').value,
+      cat: catValue(),
+      name: $('name').value.trim(),
+      note: $('note').value.trim()
+    };
+    if (!ev.date) throw new Error('請選日期');
+    if (!ev.cat) throw new Error('請填類別');
+    if (!$('allDay').checked && !ev.start) throw new Error('請填開始時間，或勾選整天');
+    return ev;
+  }
+
+  function fillForm(ev) {
+    $('date').value = ev.date;
+    $('allDay').checked = !ev.start && !ev.end;
+    $('start').value = ev.start;
+    $('end').value = ev.end;
+    const known = C.CATEGORIES.some(c => c.name === ev.cat);
+    $('cat').value = known ? ev.cat : OTHER;
+    $('catOther').value = known ? '' : ev.cat;
+    $('name').value = ev.name;
+    $('note').value = ev.note;
+    $('repeat').checked = false;
+  }
+
+  function startEdit(id) {
+    editing = events.find(e => e.id === id) || null;
+    if (!editing) return;
+    fillForm(editing);
+    $('formTitle').textContent = '修改行程';
+    $('save').textContent = '儲存修改';
+    $('cancel').hidden = false;
+    syncForm();
+    drawList();
+    $('formTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function stopEdit() {
+    editing = null;
+    $('formTitle').textContent = '新增行程';
+    $('save').textContent = '新增';
+    $('cancel').hidden = true;
+    $('name').value = '';
+    $('note').value = '';
+    syncForm();
+    drawList();
+  }
+  $('cancel').addEventListener('click', stopEdit);
+
+  $('ev').addEventListener('submit', async e => {
+    e.preventDefault();
+    let ev;
+    try { ev = readForm(); } catch (err) { toast(err.message, true); return; }
+    $('save').disabled = true;
+    try {
+      if (editing) {
+        await api('update', { event: Object.assign({ id: editing.id }, ev) });
+        toast('已儲存');
+        month = new Date(parse(ev.date).getFullYear(), parse(ev.date).getMonth(), 1);
+        editing = null;
+        stopEdit();
+      } else {
+        let list = [ev];
+        if ($('repeat').checked) {
+          const ds = repeatDates();
+          if (!ds.length || ds.length > 500) throw new Error(repeatInfo());
+          list = ds.map(d => Object.assign({}, ev, { date: d }));
+        }
+        const r = await api('add', { events: list });
+        toast('已新增 ' + r.added + ' 筆');
+        $('repeat').checked = false;
+        $('name').value = '';
+        $('note').value = '';
+        month = new Date(parse(ev.date).getFullYear(), parse(ev.date).getMonth(), 1);
+        syncForm();
+      }
+      await refresh();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      $('save').disabled = false;
+    }
+  });
+
+  /* ---------- 列表 ---------- */
+  async function refresh() {
+    try {
+      events = (await api('list')).events;
+    } catch (err) {
+      toast(err.message, true);
+    }
+    const uniq = k => [...new Set(events.map(e => e[k]).filter(Boolean))].sort();
+    $('names').innerHTML = uniq('name').map(n => '<option value="' + esc(n) + '">').join('');
+    $('notes').innerHTML = uniq('note').map(n => '<option value="' + esc(n) + '">').join('');
+    drawList();
+  }
+
+  function drawList() {
+    $('mLabel').textContent = month.getFullYear() + ' 年 ' + (month.getMonth() + 1) + ' 月';
+    const prefix = ymd(month).slice(0, 7);
+    const list = events.filter(e => e.date.startsWith(prefix)).sort((a, b) => (a.date.localeCompare(b.date)) || (span(a).s - span(b).s));
+    if (!list.length) {
+      $('list').innerHTML = '<p class="hint">這個月還沒有行程。</p>';
+    } else {
+      let html = '', cur = '';
+      list.forEach(ev => {
+        if (ev.date !== cur) {
+          cur = ev.date;
+          const d = parse(cur);
+          html += '<h3>' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）</h3>';
+        }
+        html += '<div class="item' + (editing && editing.id === ev.id ? ' editing' : '') + '" style="--c:' + color(ev.cat) + '">' +
+          '<input type="checkbox" data-sel="' + esc(ev.id) + '" aria-label="選取">' +
+          '<div class="t"><time>' + esc(timeLabel(ev)) + '</time><span class="cat">' + esc(ev.cat) + '</span>' +
+          (ev.name ? '<span>' + esc(ev.name) + '</span>' : '') + (ev.note ? '<small>' + esc(ev.note) + '</small>' : '') + '</div>' +
+          '<div class="b"><button type="button" data-edit="' + esc(ev.id) + '">修改</button>' +
+          '<button type="button" class="danger" data-del="' + esc(ev.id) + '">刪除</button></div></div>';
+      });
+      $('list').innerHTML = html;
+    }
+    syncSel();
+  }
+
+  function syncSel() {
+    const n = $('list').querySelectorAll('input[data-sel]:checked').length;
+    $('delSel').disabled = !n;
+    $('delSel').textContent = n ? '刪除選取（' + n + '）' : '刪除選取';
+  }
+
+  async function del(ids) {
+    if (!ids.length || !confirm('確定要刪除 ' + ids.length + ' 筆行程嗎？')) return;
+    try {
+      const r = await api('delete', { ids });
+      toast('已刪除 ' + r.deleted + ' 筆');
+      if (editing && ids.includes(editing.id)) stopEdit();
+      await refresh();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  $('list').addEventListener('click', e => {
+    const ed = e.target.closest('[data-edit]');
+    if (ed) startEdit(ed.dataset.edit);
+    const dl = e.target.closest('[data-del]');
+    if (dl) del([dl.dataset.del]);
+  });
+  $('list').addEventListener('change', syncSel);
+  $('delSel').addEventListener('click', () => del([...$('list').querySelectorAll('input[data-sel]:checked')].map(x => x.dataset.sel)));
+  $('mPrev').addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); drawList(); });
+  $('mNext').addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); drawList(); });
+  $('reload').addEventListener('click', refresh);
+
+  /* ---------- 開始 ---------- */
+  $('date').value = ymd(today());
+  syncForm();
+  let saved = '';
+  try { saved = localStorage.getItem(KEY) || ''; } catch (e) {}
+  if (saved) { $('pw').value = saved; login(saved, true); }
+}
