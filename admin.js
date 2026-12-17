@@ -53,6 +53,20 @@
   }
   $('loginForm').addEventListener('submit', e => { e.preventDefault(); login($('pw').value); });
 
+  /* ---------- 備註前綴（店家: / 地點:） ---------- */
+  const LABELS = C.NOTE_LABELS || {};
+  const noteLabel = cat => LABELS[cat] || '';
+  const PREFIX_RE = new RegExp('^\\s*(' + Object.values(LABELS).map(l => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\s*[:：]\\s*');
+  function stripPrefix(note) {
+    return Object.keys(LABELS).length ? String(note || '').replace(PREFIX_RE, '') : String(note || '');
+  }
+  function withPrefix(cat, raw) {
+    const l = noteLabel(cat);
+    if (!l) return String(raw || '').trim();
+    const v = stripPrefix(String(raw || '').trim()).trim();
+    return v ? l + ': ' + v : '';
+  }
+
   /* ---------- 24 小時制時間選單 ---------- */
   const two = n => String(n).padStart(2, '0');
   document.querySelectorAll('.tsel').forEach(box => {
@@ -94,6 +108,7 @@
     $('catOtherWrap').hidden = !other;
     const c = getCats().find(x => x.name === catValue());
     $('privHint').hidden = !(c && c.private);
+    $('noteLabel').textContent = noteLabel(catValue()) || '地點／備註';
     $('times').hidden = $('allDay').checked;
     $('rep').hidden = !$('repeat').checked;
     $('repWrap').hidden = !!editing;
@@ -132,7 +147,7 @@
       end: $('allDay').checked ? '' : $('end').value,
       cat: catValue(),
       name: $('name').value.trim(),
-      note: $('note').value.trim()
+      note: withPrefix(catValue(), $('note').value)
     };
     if (!ev.date) throw new Error('請選日期');
     if (!ev.cat) throw new Error('請填類別');
@@ -149,7 +164,7 @@
     $('cat').value = known ? ev.cat : OTHER;
     $('catOther').value = known ? '' : ev.cat;
     $('name').value = ev.name;
-    $('note').value = ev.note;
+    $('note').value = stripPrefix(ev.note);
     $('repeat').checked = false;
   }
 
@@ -229,7 +244,8 @@
     }
     const uniq = k => [...new Set(events.filter(e => !e.auto).map(e => e[k]).filter(Boolean))].sort();
     $('names').innerHTML = uniq('name').map(n => '<option value="' + esc(n) + '">').join('');
-    $('notes').innerHTML = uniq('note').map(n => '<option value="' + esc(n) + '">').join('');
+    const notes = [...new Set(uniq('note').map(stripPrefix).filter(Boolean))].sort();
+    $('notes').innerHTML = notes.map(n => '<option value="' + esc(n) + '">').join('');
     drawList();
   }
 
