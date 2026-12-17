@@ -15,7 +15,7 @@ const SHEET_NAME = '行程';
 const HEADERS = ['ID', '日期', '開始', '結束', '類別', '名稱', '地點/備註', '更新時間'];
 
 // 這些類別在公開頁只顯示「忙碌」，名稱與備註不會送出
-const PRIVATE_CATEGORIES = ['上班', '私人行程', '不在台北'];
+const PRIVATE_CATEGORIES = ['上班', '私人行程', '不在台北', '補眠', '暫時鎖定'];
 const BUSY_LABEL = '忙碌';
 
 const MAX_BATCH = 500;
@@ -234,16 +234,19 @@ function normTime_(v) {
   return pad2_(h) + ':' + pad2_(mi);
 }
 
-/* ---------- 舊月曆分頁轉換（只需執行一次） ---------- */
+/* ---------- 舊資料轉換（只需執行一次） ---------- */
+
+// 從哪一天開始轉換（YYYY-MM-DD）。留空＝本月 1 號
+const MIGRATE_FROM = '';
 
 const SLOT_DEFAULT = { '早': ['09:00', '13:00'], '中': ['13:00', '18:00'], '晚': ['18:00', '23:00'] };
-const SLOT_ORDER = ['早', '中', '晚'];
 const SKIP_STATUS = ['', '可預約/指定', '可預約', '可指定'];
+const CONTINUE_STATUS = '上個行程(續)';
 
 /**
  * 在 Apps Script 編輯器選這個函式按「執行」。
- * 讀取所有名為 YYYY-MM 的月曆分頁，轉成一列一筆寫進「行程」分頁。
- * 舊分頁不會被修改。
+ * 讀取原本輸入用的年度分頁（名稱為 YYYY，例如 2026、2027；一列一個時段），
+ * 合併成一列一筆寫進「行程」分頁。原本的分頁不會被修改。
  */
 function migrateOldSheets() {
   const ss = ss_();
@@ -251,80 +254,82 @@ function migrateOldSheets() {
   if (sh.getLastRow() > 1) {
     throw new Error('「行程」分頁已經有資料。為避免重複，請先刪除第 2 列以下的資料再執行。');
   }
-  let events = [];
+  const t = new Date();
+  const from = MIGRATE_FROM || Utilities.formatDate(new Date(t.getFullYear(), t.getMonth(), 1), 'Asia/Taipei', 'yyyy-MM-dd');
+
+  let rows = [];
   let found = 0;
   ss.getSheets().forEach(s => {
-    const m = s.getName().match(/^(\d{4})-(\d{1,2})$/);
-    if (!m) return;
+    if (!/^\d{4}$/.test(s.getName()) || s.getLastRow() < 3) return;
     found++;
-    const grid = s.getRange(1, 1, Math.min(s.getMaxRows(), 150), 8).getDisplayValues();
-    events = events.concat(parseMonthGrid_(grid, +m[1], +m[2]));
+    rows = rows.concat(s.getRange(3, 1, s.getLastRow() - 2, 10).getDisplayValues());
   });
-  if (!found) throw new Error('在試算表「' + ss.getName() + '」裡找不到 YYYY-MM 月份分頁，請確認 SPREADSHEET_ID。');
-  events.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  if (!found) throw new Error('在試算表「' + ss.getName() + '」裡找不到 2026、2027 這類年度分頁，請確認 SPREADSHEET_ID。');
+
+  const events = parseSlotRows_(rows, from);
   if (events.length) addEvents_(events);
   CacheService.getScriptCache().remove('public');
-  Logger.log('從 ' + found + ' 個月份分頁轉換了 ' + events.length + ' 筆行程到「' + ss.getName() + '」的「' + SHEET_NAME + '」分頁');
+  Logger.log('從 ' + found + ' 個年度分頁、' + from + ' 以後，轉換了 ' + events.length + ' 筆行程到「' + ss.getName() + '」的「' + SHEET_NAME + '」分頁');
 }
 
-/** 把一個月曆分頁（前 8 欄的顯示值）轉成行程陣列。 */
-function parseMonthGrid_(grid, year, month) {
-  const cell = (r, c) => String((grid[r] || [])[c] || '').trim();
-  const isHeader = r => cell(r, 1) === '禮拜一';
+/**
+ * 年度分頁每列：A 日期、B 星期、C 時段、D 預定事項（如 K-蝶溯）、E 代碼、F 區段代碼、
+ * G 區段狀態、H 時間（如 1900-2300）、I 劇本、J 備註。
+ * 同一天相鄰而且內容一樣的時段合併成一筆。
+ */
+function parseSlotRows_(rows, from) {
   const out = [];
+  let open = null; // 目前可以往下延伸的行程
+  const flush = () => { if (open) out.push(open.ev); open = null; };
 
-  for (let i = 0; i < grid.length; i++) {
-    if (!isHeader(i)) continue;
-    const dateRow = i + 1;
+  rows.forEach(r => {
+    const date = normDate_(r[0]);
+    const slot = String(r[2] || '').trim();
+    if (!date || !SLOT_DEFAULT[slot] || date < from) { flush(); return; }
+    if (open && open.date !== date) flush();
 
-    // 找出這一週的早／中／晚區塊，每個區塊最多 4 列：狀態、時間、名稱、備註
-    const slots = {};
-    for (let j = i + 2; j < grid.length && !isHeader(j); j++) {
-      const label = cell(j, 0);
-      if (!SLOT_DEFAULT[label]) continue;
-      const rows = [j];
-      for (let k = j + 1; k < j + 4 && k < grid.length && !isHeader(k) && !cell(k, 0); k++) rows.push(k);
-      slots[label] = rows;
+    const status = String(r[6] || '').trim();
+    const time = String(r[7] || '').trim();
+    const item = String(r[3] || '').trim();
+    let name = String(r[8] || '').trim() || item.replace(/^.-/, '').trim();
+    if (name === status) name = '';
+    const note = String(r[9] || '').trim();
+
+    if (SKIP_STATUS.indexOf(status) >= 0) { flush(); return; }
+
+    if (status === CONTINUE_STATUS && open) { // 「上個行程(續)」：延長上一筆
+      if (!open.fixedEnd) open.ev.end = SLOT_DEFAULT[slot][1];
+      open.last = slot;
+      return;
     }
 
-    for (let c = 1; c <= 7; c++) {
-      const day = parseInt(cell(dateRow, c), 10);
-      if (!day) continue;
-      const date = year + '-' + pad2_(month) + '-' + pad2_(day);
-
-      const items = SLOT_ORDER.map(label => {
-        const rows = slots[label];
-        if (!rows) return null;
-        const v = n => (rows[n] !== undefined ? cell(rows[n], c) : '');
-        return { slot: label, status: v(0), time: v(1), name: v(2), note: v(3) };
-      });
-
-      // 相鄰而且內容一樣的時段合併成同一筆
-      const groups = [];
-      items.forEach(it => {
-        if (!it || SKIP_STATUS.indexOf(it.status) >= 0) { groups.push(null); return; }
-        const prev = groups[groups.length - 1];
-        if (prev && prev.status === it.status && prev.time === it.time && prev.name === it.name && prev.note === it.note) {
-          prev.last = it.slot;
-        } else {
-          groups.push({ status: it.status, time: it.time, name: it.name, note: it.note, first: it.slot, last: it.slot });
-        }
-      });
-
-      groups.forEach(g => {
-        if (!g) return;
-        let start = SLOT_DEFAULT[g.first][0];
-        let end = SLOT_DEFAULT[g.last][1];
-        const tm = g.time.match(/^(\d{3,4})?\s*[-~～–]\s*(\d{3,4})?$/);
-        if (tm) {
-          if (tm[1]) start = normTime_(tm[1]);
-          if (tm[2]) end = normTime_(tm[2]);
-        } else if (!g.time && g.first === '早' && g.last === '晚' && PRIVATE_CATEGORIES.indexOf(g.status) >= 0) {
-          start = ''; end = ''; // 整天
-        }
-        out.push({ date: date, start: start, end: end, cat: g.status, name: g.name, note: g.note });
-      });
+    const key = [status, time, name, note].join('|');
+    if (open && open.key === key) {
+      if (!open.fixedEnd) open.ev.end = SLOT_DEFAULT[slot][1];
+      open.last = slot;
+      return;
     }
-  }
-  return out;
+    flush();
+
+    let start = SLOT_DEFAULT[slot][0], end = SLOT_DEFAULT[slot][1], fixedEnd = false;
+    const tm = time.match(/^(\d{3,4})?\s*[-~～–]\s*(\d{3,4})?$/);
+    if (tm) {
+      if (tm[1]) start = normTime_(tm[1]);
+      if (tm[2]) { end = normTime_(tm[2]); fixedEnd = true; }
+    }
+    open = {
+      date: date, key: key, last: slot, fixedEnd: fixedEnd,
+      ev: { date: date, start: start, end: end, cat: status === CONTINUE_STATUS ? '私人行程' : status, name: name, note: note }
+    };
+    open.ev._private = PRIVATE_CATEGORIES.indexOf(open.ev.cat) >= 0;
+  });
+  flush();
+
+  // 整天判斷：同一筆涵蓋早到晚、沒有寫時間、而且是私人類別
+  return out.map(ev => {
+    const allDay = ev._private && ev.start === '09:00' && ev.end === '23:00';
+    delete ev._private;
+    if (allDay) { ev.start = ''; ev.end = ''; }
+    return ev;
+  });
 }
