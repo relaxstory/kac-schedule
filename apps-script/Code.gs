@@ -10,7 +10,7 @@
  */
 
 // 試算表 ID（網址 /d/ 和 /edit 中間那段）。這樣不管 Apps Script 綁在哪裡，都會讀寫這個試算表。
-const SPREADSHEET_ID = ''; // 例：'1AbC...xyz'，留空則使用綁定的試算表
+const SPREADSHEET_ID = '1_78Ih1DbmHineNBDDQhZ7x-FJfBevtK2dSUWVlSumDs'; // 例：'1AbC...xyz'，留空則使用綁定的試算表
 
 const SHEET_NAME = '行程';
 const HEADERS = ['ID', '日期', '開始', '結束', '類別', '名稱', '地點/備註', '更新時間'];
