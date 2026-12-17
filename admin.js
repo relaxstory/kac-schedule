@@ -1,5 +1,5 @@
 {
-  const { C, WD, ymd, parse, addDays, today, esc, color, span, timeLabel } = window.S;
+  const { C, WD, setCats, getCats, ymd, parse, addDays, today, esc, color, span, timeLabel } = window.S;
   const $ = id => document.getElementById(id);
   const KEY = 'kac-admin-pw';
   const OTHER = '__other';
@@ -7,6 +7,7 @@
   let pw = '';
   let events = [];
   let holidays = [];
+  let catEdit = [];
   let rule = null;
   let editing = null;
   let month = new Date(today().getFullYear(), today().getMonth(), 1);
@@ -53,16 +54,24 @@
   $('loginForm').addEventListener('submit', e => { e.preventDefault(); login($('pw').value); });
 
   /* ---------- 表單 ---------- */
-  $('cat').innerHTML = C.CATEGORIES.map(c => '<option>' + esc(c.name) + '</option>').join('') + '<option value="' + OTHER + '">其他…</option>';
+  function drawCatSelect() {
+    const cur = catValue();
+    const cats = getCats();
+    $('cat').innerHTML = cats.map(c => '<option>' + esc(c.name) + '</option>').join('') + '<option value="' + OTHER + '">其他…</option>';
+    if (cur && cats.some(c => c.name === cur)) $('cat').value = cur;
+    else if (cur && cur !== OTHER) { $('cat').value = OTHER; $('catOther').value = cur; }
+    syncForm();
+  }
   $('wds').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => '<label><input type="checkbox" value="' + d + '"><span>' + WD[d] + '</span></label>').join('');
 
   function catValue() {
+    if (!$('cat').options.length) return '';
     return $('cat').value === OTHER ? $('catOther').value.trim() : $('cat').value;
   }
   function syncForm() {
     const other = $('cat').value === OTHER;
     $('catOtherWrap').hidden = !other;
-    const c = C.CATEGORIES.find(x => x.name === catValue());
+    const c = getCats().find(x => x.name === catValue());
     $('privHint').hidden = !(c && c.private);
     $('times').hidden = $('allDay').checked;
     $('rep').hidden = !$('repeat').checked;
@@ -115,7 +124,7 @@
     $('allDay').checked = !ev.start && !ev.end;
     $('start').value = ev.start;
     $('end').value = ev.end;
-    const known = C.CATEGORIES.some(c => c.name === ev.cat);
+    const known = getCats().some(c => c.name === ev.cat);
     $('cat').value = known ? ev.cat : OTHER;
     $('catOther').value = known ? '' : ev.cat;
     $('name').value = ev.name;
@@ -188,6 +197,10 @@
       events = r.events;
       holidays = r.holidays || [];
       rule = r.rule;
+      setCats(r.categories);
+      catEdit = getCats().map(c => ({ name: c.name, color: c.color, private: c.private, from: c.name }));
+      drawCatSelect();
+      drawCats();
       drawRule();
       drawHolidays();
     } catch (err) {
@@ -323,6 +336,61 @@
   $('mPrev').addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); drawList(); });
   $('mNext').addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); drawList(); });
   $('reload').addEventListener('click', refresh);
+
+  /* ---------- 類別管理 ---------- */
+  function drawCats() {
+    $('catList').innerHTML = catEdit.map((c, i) =>
+      '<div class="crow" data-i="' + i + '">' +
+      '<input type="color" value="' + esc(c.color) + '" data-k="color" aria-label="顏色">' +
+      '<input type="text" value="' + esc(c.name) + '" data-k="name" aria-label="名稱" placeholder="類別名稱">' +
+      '<label class="chk"><input type="checkbox" data-k="private"' + (c.private ? ' checked' : '') + '>私人</label>' +
+      '<div class="b"><button type="button" data-mv="-1" aria-label="上移"' + (i ? '' : ' disabled') + '>↑</button>' +
+      '<button type="button" data-mv="1" aria-label="下移"' + (i < catEdit.length - 1 ? '' : ' disabled') + '>↓</button>' +
+      '<button type="button" class="danger" data-rm aria-label="刪除">✕</button></div></div>').join('');
+  }
+  $('catList').addEventListener('input', e => {
+    const row = e.target.closest('.crow'), k = e.target.dataset.k;
+    if (!row || !k) return;
+    catEdit[+row.dataset.i][k] = k === 'private' ? e.target.checked : e.target.value;
+  });
+  $('catList').addEventListener('click', e => {
+    const row = e.target.closest('.crow');
+    if (!row) return;
+    const i = +row.dataset.i;
+    const mv = e.target.closest('[data-mv]');
+    if (mv) {
+      const j = i + (+mv.dataset.mv);
+      [catEdit[i], catEdit[j]] = [catEdit[j], catEdit[i]];
+      drawCats();
+    }
+    if (e.target.closest('[data-rm]')) { catEdit.splice(i, 1); drawCats(); }
+  });
+  $('catAdd').addEventListener('click', () => {
+    catEdit.push({ name: '', color: '#7a4fb0', private: false, from: '' });
+    drawCats();
+    const inputs = $('catList').querySelectorAll('input[data-k="name"]');
+    inputs[inputs.length - 1].focus();
+  });
+  $('catSave').addEventListener('click', async () => {
+    const before = {};
+    getCats().forEach(c => { before[c.name] = c; });
+    const nowPublic = catEdit.filter(c => c.from && before[c.from] && before[c.from].private && !c.private).map(c => c.name);
+    if (nowPublic.length && !confirm('「' + nowPublic.join('」「') + '」改成公開後，這些行程的名稱和備註會出現在公開頁。確定嗎？')) return;
+    $('catSave').disabled = true;
+    try {
+      await api('setCategories', { categories: catEdit.map(c => ({ name: c.name.trim(), color: c.color, private: c.private, from: c.from })) });
+      toast('類別已儲存');
+      await refresh();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      $('catSave').disabled = false;
+    }
+  });
+  $('catReset').addEventListener('click', () => {
+    catEdit = getCats().map(c => ({ name: c.name, color: c.color, private: c.private, from: c.name }));
+    drawCats();
+  });
 
   /* ---------- 開始 ---------- */
   $('date').value = ymd(today());

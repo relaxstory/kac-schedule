@@ -52,6 +52,13 @@
   .item small{color:var(--mute)}
   .item .b{display:flex;gap:4px}
   .col{display:grid;gap:24px}
+  .crow{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:8px;align-items:center}
+  .crow input[type=color]{width:44px;height:44px;padding:2px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+  .crow input[type=text]{min-height:40px}
+  .crow .chk{font-size:14px;min-height:40px}
+  .crow .b{display:flex;gap:4px}
+  .crow .b button{min-height:40px;min-width:36px;padding:0 6px;border-radius:8px;border:1px solid var(--line);background:transparent}
+  .crow .b button:disabled{opacity:.3}
   .tag{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:0 8px;color:var(--mute)}
   .item.auto{grid-template-columns:20px minmax(0,1fr) auto}
   .item .b button{min-height:40px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:transparent;font-size:14px}
@@ -132,6 +139,17 @@
         <p class="hint">假日清單裡的日子，以及上班時間內已經有其他行程的日子，整天都不排上班。</p>
         <div class="acts"><button class="pri" id="ruleSave">儲存規則</button></div>
       </form>
+    </section>
+
+    <section class="card">
+      <h2>類別</h2>
+      <p class="hint">私人類別在公開頁只顯示「忙碌」。改名會一併更新已經存在的行程；還有行程在用的類別不能刪除。順序就是下拉選單的順序。</p>
+      <div class="list" id="catList" style="margin-top:10px"></div>
+      <div class="acts" style="margin-top:12px">
+        <button class="sec" type="button" id="catAdd">＋ 新增類別</button>
+        <button class="pri" type="button" id="catSave">儲存類別</button>
+        <button class="sec" type="button" id="catReset">還原</button>
+      </div>
     </section>
 
     <section class="card">

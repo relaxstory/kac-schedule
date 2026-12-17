@@ -128,6 +128,7 @@
       const res = await fetch(C.API_URL + '?action=events');
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || '讀取失敗');
+      window.S.setCats(data.categories);
       byDate = {};
       data.events.forEach(ev => (byDate[ev.date] = byDate[ev.date] || []).push(ev));
       const u = new Date(data.updated);

@@ -13,9 +13,16 @@
   const fmtMin = m => pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // 後端還沒回傳類別時（例如 Apps Script 尚未更新）用的預設值
+  const DEFAULT_CATS = [['凱克私團', '#c8102e'], ['帶本', '#1f6fb2'], ['打本', '#16897a'], ['測本', '#d96c00'], ['遊域', '#2f7d32'],
+    ['劇光燈', '#b8860b'], ['從前從前', '#8e3fa8'], ['時光繹站', '#00838f']].map(([name, color]) => ({ name, color }));
+  let cats = DEFAULT_CATS;
+  const setCats = list => { cats = Array.isArray(list) && list.length ? list : DEFAULT_CATS; };
+  const getCats = () => cats;
+
   function color(cat) {
     if (cat === C.BUSY.name) return C.BUSY.color;
-    const c = C.CATEGORIES.find(x => x.name === cat);
+    const c = cats.find(x => x.name === cat);
     return c ? c.color : C.OTHER_COLOR;
   }
 
@@ -47,5 +54,5 @@
     return out;
   }
 
-  window.S = { C, WD, pad, ymd, parse, addDays, monday, today, toMin, fmtMin, esc, color, span, timeLabel, gaps };
+  window.S = { C, WD, setCats, getCats, pad, ymd, parse, addDays, monday, today, toMin, fmtMin, esc, color, span, timeLabel, gaps };
 })();

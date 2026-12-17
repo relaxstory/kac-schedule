@@ -3,7 +3,8 @@
  *
  * 貼到試算表的「擴充功能 → Apps Script」，部署成「網頁應用程式」。
  * - GET  ?action=events  → 公開行程（私人類別只回傳「忙碌」與時間）
- * - POST {action, password, ...} → 輸入頁用：login / list / add / update / delete
+ * - POST {action, password, ...} → 輸入頁用：login / list / add / update / delete /
+ *   addHolidays / deleteHolidays / setRule / setCategories
  *
  * 密碼放在「專案設定 → 指令碼屬性」，名稱 ADMIN_PASSWORD。
  */
@@ -14,8 +15,14 @@ const SPREADSHEET_ID = ''; // 例：'1AbC...xyz'，留空則使用綁定的試�
 const SHEET_NAME = '行程';
 const HEADERS = ['ID', '日期', '開始', '結束', '類別', '名稱', '地點/備註', '更新時間'];
 
-// 這些類別在公開頁只顯示「忙碌」，名稱與備註不會送出
-const PRIVATE_CATEGORIES = ['上班', '私人行程', '不在台北', '補眠', '暫時鎖定'];
+// 類別存在「類別」分頁，可以在輸入頁管理。私人類別在公開頁只顯示「忙碌」，名稱與備註不會送出。
+const CAT_SHEET = '類別';
+const DEFAULT_CATEGORIES = [
+  ['凱克私團', '#c8102e', false], ['帶本', '#1f6fb2', false], ['打本', '#16897a', false], ['測本', '#d96c00', false],
+  ['遊域', '#2f7d32', false], ['劇光燈', '#b8860b', false], ['從前從前', '#8e3fa8', false], ['時光繹站', '#00838f', false],
+  ['上班', '#8a8f98', true], ['私人行程', '#8a8f98', true], ['不在台北', '#8a8f98', true], ['補眠', '#8a8f98', true], ['暫時鎖定', '#8a8f98', true]
+];
+const NEW_CAT_COLOR = '#7a4fb0';
 const BUSY_LABEL = '忙碌';
 
 const MAX_BATCH = 500;
@@ -35,10 +42,13 @@ function doGet(e) {
   const cache = CacheService.getScriptCache();
   let out = cache.get('public');
   if (!out) {
+    const cats = readCategories_();
+    const priv = privateSet_(cats);
     out = JSON.stringify({
       ok: true,
       updated: new Date().toISOString(),
-      events: allEvents_().map(toPublic_)
+      categories: cats.filter(c => !c.private).map(c => ({ name: c.name, color: c.color })),
+      events: allEvents_().map(ev => toPublic_(ev, priv))
     });
     if (out.length < 90000) cache.put('public', out, 120);
   }
@@ -64,7 +74,9 @@ function doPost(e) {
       case 'login':
         return json_({ ok: true });
       case 'list':
-        return json_({ ok: true, events: allEvents_(true), holidays: readHolidays_(), rule: getRule_() });
+        return json_({ ok: true, events: allEvents_(true), holidays: readHolidays_(), rule: getRule_(), categories: readCategories_() });
+      case 'setCategories':
+        return json_(setCategories_(req.categories || []));
       case 'addHolidays':
         return json_(addHolidays_(req.holidays || []));
       case 'deleteHolidays':
@@ -147,10 +159,10 @@ function readEvents_(fillIds) {
   return events;
 }
 
-function toPublic_(ev) {
+function toPublic_(ev, priv) {
   const base = { date: ev.date, start: ev.start, end: ev.end };
   if (ev.auto) { base.cat = BUSY_LABEL; base.busy = true; return base; }
-  if (PRIVATE_CATEGORIES.indexOf(ev.cat) >= 0) {
+  if (priv[ev.cat]) {
     base.cat = BUSY_LABEL;
     base.busy = true;
   } else {
@@ -181,6 +193,7 @@ function addEvents_(list) {
   if (list.length > MAX_BATCH) return { ok: false, error: '一次最多新增 ' + MAX_BATCH + ' 筆' };
   const now = stamp_();
   const rows = list.map(ev => [newId_()].concat(clean_(ev), [now]));
+  ensureCategories_(rows.map(r => r[4]));
   const sh = sheet_();
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEADERS.length).setNumberFormat('@').setValues(rows);
   return { ok: true, added: rows.length };
@@ -189,7 +202,9 @@ function addEvents_(list) {
 function updateEvent_(ev) {
   const row = findRow_(ev.id);
   if (!row) return { ok: false, error: '找不到這筆行程，可能已被刪除' };
-  sheet_().getRange(row, 2, 1, 7).setValues([clean_(ev).concat([stamp_()])]);
+  const vals = clean_(ev);
+  ensureCategories_([vals[3]]);
+  sheet_().getRange(row, 2, 1, 7).setValues([vals.concat([stamp_()])]);
   return { ok: true };
 }
 
@@ -222,6 +237,113 @@ function newId_() {
 
 function stamp_() {
   return Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm');
+}
+
+/* ---------- 類別 ---------- */
+
+function catSheet_() {
+  const ss = ss_();
+  let sh = ss.getSheetByName(CAT_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(CAT_SHEET, Math.min(2, ss.getSheets().length));
+    sh.getRange('A:C').setNumberFormat('@');
+    sh.getRange(1, 1, 1, 3).setValues([['名稱', '顏色', '私人']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.getRange(2, 1, DEFAULT_CATEGORIES.length, 3)
+      .setValues(DEFAULT_CATEGORIES.map(c => [c[0], c[1], c[2] ? '是' : '']));
+  }
+  return sh;
+}
+
+function readCategories_() {
+  const sh = catSheet_();
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  const seen = {};
+  return sh.getRange(2, 1, last - 1, 3).getDisplayValues()
+    .map(r => ({
+      name: String(r[0]).trim(),
+      color: normColor_(r[1]),
+      private: /^(是|y|yes|true|v|1|✓|✔)$/i.test(String(r[2]).trim())
+    }))
+    .filter(c => c.name && !seen[c.name] && (seen[c.name] = true));
+}
+
+function privateSet_(cats) {
+  const o = {};
+  cats.forEach(c => { if (c.private) o[c.name] = true; });
+  return o;
+}
+
+function normColor_(v) {
+  const s = String(v || '').trim();
+  return /^#[0-9a-f]{6}$/i.test(s) ? s.toLowerCase() : NEW_CAT_COLOR;
+}
+
+/** 行程用到清單裡沒有的類別時，自動加進清單（公開） */
+function ensureCategories_(names) {
+  const have = {};
+  readCategories_().forEach(c => { have[c.name] = true; });
+  const add = [];
+  names.forEach(n => { if (n && !have[n]) { have[n] = true; add.push([n, NEW_CAT_COLOR, '']); } });
+  if (add.length) {
+    const sh = catSheet_();
+    sh.getRange(sh.getLastRow() + 1, 1, add.length, 3).setNumberFormat('@').setValues(add);
+  }
+}
+
+/**
+ * 用整份清單取代類別。項目可以帶 from（原本的名稱）表示改名，
+ * 改名會一併更新「行程」分頁和自動排班規則。還有行程使用的類別不能刪除。
+ */
+function setCategories_(list) {
+  if (!Array.isArray(list) || !list.length) return { ok: false, error: '至少要有一個類別' };
+  const cats = [];
+  const names = {};
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    const name = String(c.name || '').trim();
+    if (!name) return { ok: false, error: '類別名稱不能空白' };
+    if (names[name]) return { ok: false, error: '類別「' + name + '」重複了' };
+    names[name] = true;
+    cats.push({ name: name, color: normColor_(c.color), private: !!c.private, from: String(c.from || '').trim() });
+  }
+
+  const renames = {};
+  cats.forEach(c => { if (c.from && c.from !== c.name) renames[c.from] = c.name; });
+  const kept = {};
+  cats.forEach(c => { kept[c.from || c.name] = true; });
+
+  // 檢查被刪掉的類別有沒有行程在用
+  const events = readEvents_();
+  const used = {};
+  events.forEach(ev => { used[ev.cat] = (used[ev.cat] || 0) + 1; });
+  const removed = readCategories_().map(c => c.name).filter(n => !kept[n] && used[n]);
+  if (removed.length) {
+    return { ok: false, error: '「' + removed[0] + '」還有 ' + used[removed[0]] + ' 筆行程在用，請先修改那些行程再刪除' };
+  }
+
+  const rule = getRule_();
+  const ruleCat = renames[rule.cat] || rule.cat;
+  if (rule.on && !names[ruleCat]) return { ok: false, error: '自動排班使用「' + rule.cat + '」，不能刪除' };
+
+  // 改名：更新行程
+  if (Object.keys(renames).length) {
+    const sh = sheet_();
+    const last = sh.getLastRow();
+    if (last >= 2) {
+      const rng = sh.getRange(2, 5, last - 1, 1);
+      const col = rng.getDisplayValues().map(r => [renames[String(r[0]).trim()] || r[0]]);
+      rng.setValues(col);
+    }
+    if (ruleCat !== rule.cat) setRule_(Object.assign({}, rule, { cat: ruleCat }));
+  }
+
+  const sh = catSheet_();
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 3).clearContent();
+  sh.getRange(2, 1, cats.length, 3).setNumberFormat('@')
+    .setValues(cats.map(c => [c.name, c.color, c.private ? '是' : '']));
+  return { ok: true };
 }
 
 /* ---------- 自動排班與假日 ---------- */
@@ -403,7 +525,7 @@ function migrateOldSheets() {
   if (!found) throw new Error('在試算表「' + ss.getName() + '」裡找不到 2026、2027 這類年度分頁，請確認 SPREADSHEET_ID。');
 
   const rule = getRule_();
-  const events = parseSlotRows_(rows, from, rule);
+  const events = parseSlotRows_(rows, from, rule, privateSet_(readCategories_()));
   if (events.length) addEvents_(events);
 
   // L 欄「假日驗證」有寫的日子轉進假日清單
@@ -422,7 +544,7 @@ function migrateOldSheets() {
  * G 區段狀態、H 時間（如 1900-2300）、I 劇本、J 備註。
  * 同一天相鄰而且內容一樣的時段合併成一筆。
  */
-function parseSlotRows_(rows, from, rule) {
+function parseSlotRows_(rows, from, rule, priv) {
   const out = [];
   let open = null; // 目前可以往下延伸的行程
   const flush = () => { if (open) out.push(open.ev); open = null; };
@@ -469,7 +591,7 @@ function parseSlotRows_(rows, from, rule) {
       date: date, key: key, last: slot, fixedEnd: fixedEnd,
       ev: { date: date, start: start, end: end, cat: status === CONTINUE_STATUS ? '私人行程' : status, name: name, note: note }
     };
-    open.ev._private = PRIVATE_CATEGORIES.indexOf(open.ev.cat) >= 0;
+    open.ev._private = !!(priv && priv[open.ev.cat]);
   });
   flush();
 
