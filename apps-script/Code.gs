@@ -4,7 +4,7 @@
  * 貼到試算表的「擴充功能 → Apps Script」，部署成「網頁應用程式」。
  * - GET  ?action=events  → 公開行程（私人類別只回傳「忙碌」與時間）
  * - POST {action, password, ...} → 輸入頁用：login / list / add / update / delete /
- *   addHolidays / deleteHolidays / setRule / setCategories
+ *   addHolidays / importHolidays / deleteHolidays / setRule / setCategories
  *
  * 密碼放在「專案設定 → 指令碼屬性」，名稱 ADMIN_PASSWORD。
  */
@@ -79,6 +79,8 @@ function doPost(e) {
         return json_(setCategories_(req.categories || []));
       case 'addHolidays':
         return json_(addHolidays_(req.holidays || []));
+      case 'importHolidays':
+        return json_(importHolidays_(req.year));
       case 'deleteHolidays':
         return json_(deleteHolidays_(req.dates || []));
       case 'setRule':
@@ -404,6 +406,46 @@ function addHolidays_(list) {
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, 2).setNumberFormat('@').setValues(rows);
   }
   return { ok: true, added: rows.length };
+}
+
+/**
+ * 匯入某一年的台灣國定假日（只放假的日子）。
+ * 資料來源：開源專案 ruyut/TaiwanCalendar（整理自行政院人事行政總處辦公日曆）。
+ */
+const HOLIDAY_SOURCES = [
+  'https://cdn.jsdelivr.net/gh/ruyut/TaiwanCalendar/data/{y}.json',
+  'https://raw.githubusercontent.com/ruyut/TaiwanCalendar/master/data/{y}.json'
+];
+
+function importHolidays_(year) {
+  const y = parseInt(year, 10);
+  if (!(y >= 2000 && y <= 2100)) return { ok: false, error: '年份不正確' };
+  let data = null;
+  for (let i = 0; i < HOLIDAY_SOURCES.length && !data; i++) {
+    try {
+      const res = UrlFetchApp.fetch(HOLIDAY_SOURCES[i].replace('{y}', y), { muteHttpExceptions: true });
+      if (res.getResponseCode() === 200) data = JSON.parse(res.getContentText());
+    } catch (e) {}
+  }
+  if (!Array.isArray(data) || !data.length) {
+    return { ok: false, error: y + ' 年的行事曆還沒有資料。人事行政總處通常在前一年 6 月前後公布，請之後再試。' };
+  }
+  const list = data
+    .filter(d => d && d.isHoliday && String(d.description || '').trim())
+    .map(d => {
+      const m = String(d.date).match(/^(\d{4})(\d{2})(\d{2})$/);
+      return m ? { date: m[1] + '-' + m[2] + '-' + m[3], note: String(d.description).trim() } : null;
+    })
+    .filter(Boolean);
+  const r = addHolidays_(list);
+  if (!r.ok) return r;
+  return { ok: true, year: y, found: list.length, added: r.added };
+}
+
+/** 在 Apps Script 編輯器執行一次，授權「連線到外部網站」（匯入國定假日需要） */
+function authorizeFetch() {
+  const r = importHolidays_(new Date().getFullYear());
+  Logger.log(JSON.stringify(r));
 }
 
 function deleteHolidays_(dates) {

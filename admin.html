@@ -52,6 +52,9 @@
   .item small{color:var(--mute)}
   .item .b{display:flex;gap:4px}
   .col{display:grid;gap:24px}
+  .imp{display:flex;gap:8px;align-items:flex-end;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+  .imp label{flex:1}
+  .imp input{width:100%;min-height:44px;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
   .crow{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:8px;align-items:center}
   .crow input[type=color]{width:44px;height:44px;padding:2px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
   .crow input[type=text]{min-height:40px}
@@ -162,6 +165,11 @@
         <label>說明<input type="text" id="holNote" placeholder="例如：春節、特休"></label>
         <div class="acts"><button class="pri" id="holAdd">加入假日</button></div>
       </form>
+      <div class="imp">
+        <label>匯入國定假日<input type="number" id="impYear" min="2000" max="2100" inputmode="numeric"></label>
+        <button class="sec" type="button" id="impBtn">匯入這一年</button>
+      </div>
+      <p class="hint">從人事行政總處的辦公日曆匯入放假日。已經在清單裡的日子不會重複加入。</p>
       <div class="list" id="holList"></div>
     </section>
     </div>

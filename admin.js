@@ -325,6 +325,23 @@
     if (list.length > 366) { toast('一次最多一年', true); return; }
     addHol(list).then(() => { $('holTo').value = ''; $('holNote').value = ''; });
   });
+  $('impYear').value = today().getFullYear() + 1;
+  $('impBtn').addEventListener('click', async () => {
+    const y = parseInt($('impYear').value, 10);
+    if (!(y >= 2000 && y <= 2100)) { toast('請輸入年份', true); return; }
+    $('impBtn').disabled = true;
+    $('impBtn').textContent = '匯入中…';
+    try {
+      const r = await api('importHolidays', { year: y });
+      toast(y + ' 年國定假日：新增 ' + r.added + ' 天' + (r.found > r.added ? '（' + (r.found - r.added) + ' 天原本就有）' : ''));
+      await refresh();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      $('impBtn').disabled = false;
+      $('impBtn').textContent = '匯入這一年';
+    }
+  });
   $('holList').addEventListener('click', async e => {
     const b = e.target.closest('[data-hdel]');
     if (!b) return;
