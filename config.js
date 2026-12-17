@@ -12,7 +12,7 @@ window.SCHEDULE_CONFIG = {
   // 「空檔」只計算這段時間內、至少這麼長的空白
   FREE_FROM: 9,
   FREE_TO: 24,
-  FREE_MIN_HOURS: 2,
+  FREE_MIN_HOURS: 3,
 
   // 類別在輸入頁管理（存在試算表「類別」分頁）。
   // 「忙碌」是私人類別在公開頁顯示的名稱與顏色。
