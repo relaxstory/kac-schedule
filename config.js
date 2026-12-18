@@ -20,6 +20,8 @@ window.SCHEDULE_CONFIG = {
   NOTE_LABELS: { '帶本': '店家', '打本': '店家', '凱克私團': '地點' },
   // 這些類別在輸入頁會多一欄「預約玩家」（只存在試算表，公開頁不顯示）
   PLAYER_CATS: ['凱克私團'],
+  // 這些類別的「名稱」欄會有下拉建議，列出這些類別曾經填過的劇本名
+  NAME_SUGGEST_CATS: ['帶本', '凱克私團'],
 
   BUSY: { name: '忙碌', color: '#8a8f98' },
   OTHER_COLOR: '#7a4fb0'

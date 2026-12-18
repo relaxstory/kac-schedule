@@ -56,6 +56,7 @@
   /* ---------- 備註前綴（店家: / 地點:） ---------- */
   const LABELS = C.NOTE_LABELS || {};
   const noteLabel = cat => LABELS[cat] || '';
+  const nameCats = C.NAME_SUGGEST_CATS || [];
   const hasPlayer = cat => (C.PLAYER_CATS || []).includes(cat);
   const PREFIX_RE = new RegExp('^\\s*(' + Object.values(LABELS).map(l => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\s*[:：]\\s*');
   function stripPrefix(note) {
@@ -126,6 +127,7 @@
     $('privHint').hidden = !(c && c.private);
     $('noteLabel').textContent = noteLabel(catValue()) || '地點／備註';
     $('playerWrap').hidden = !hasPlayer(catValue());
+    if (nameCats.includes(catValue())) $('name').setAttribute('list', 'names'); else $('name').removeAttribute('list');
     $('times').hidden = $('allDay').checked;
     showDuration();
     $('rep').hidden = !$('repeat').checked;
@@ -265,7 +267,8 @@
       toast(err.message, true);
     }
     const uniq = k => [...new Set(events.filter(e => !e.auto).map(e => e[k]).filter(Boolean))].sort();
-    $('names').innerHTML = uniq('name').map(n => '<option value="' + esc(n) + '">').join('');
+    const nameSrc = [...new Set(events.filter(e => !e.auto && nameCats.includes(e.cat)).map(e => e.name).filter(Boolean))].sort();
+    $('names').innerHTML = nameSrc.map(n => '<option value="' + esc(n) + '">').join('');
     const notes = [...new Set(uniq('note').map(stripPrefix).filter(Boolean))].sort();
     $('notes').innerHTML = notes.map(n => '<option value="' + esc(n) + '">').join('');
     drawList();
