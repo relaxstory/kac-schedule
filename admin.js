@@ -57,6 +57,17 @@
   const LABELS = C.NOTE_LABELS || {};
   const noteLabel = cat => LABELS[cat] || '';
   const nameCats = C.NAME_SUGGEST_CATS || [];
+  let namesFor = null;
+  // 名稱下拉：只列出「目前所選類別」曾經填過的劇本名
+  function drawNames() {
+    const cat = catValue();
+    if (!nameCats.includes(cat)) { $('name').removeAttribute('list'); return; }
+    $('name').setAttribute('list', 'names');
+    if (namesFor === cat) return;
+    namesFor = cat;
+    const list = [...new Set(events.filter(e => !e.auto && e.cat === cat).map(e => e.name).filter(Boolean))].sort();
+    $('names').innerHTML = list.map(n => '<option value="' + esc(n) + '">').join('');
+  }
   const hasPlayer = cat => (C.PLAYER_CATS || []).includes(cat);
   const PREFIX_RE = new RegExp('^\\s*(' + Object.values(LABELS).map(l => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\s*[:：]\\s*');
   function stripPrefix(note) {
@@ -127,7 +138,7 @@
     $('privHint').hidden = !(c && c.private);
     $('noteLabel').textContent = noteLabel(catValue()) || '地點／備註';
     $('playerWrap').hidden = !hasPlayer(catValue());
-    if (nameCats.includes(catValue())) $('name').setAttribute('list', 'names'); else $('name').removeAttribute('list');
+    drawNames();
     $('times').hidden = $('allDay').checked;
     showDuration();
     $('rep').hidden = !$('repeat').checked;
@@ -267,8 +278,8 @@
       toast(err.message, true);
     }
     const uniq = k => [...new Set(events.filter(e => !e.auto).map(e => e[k]).filter(Boolean))].sort();
-    const nameSrc = [...new Set(events.filter(e => !e.auto && nameCats.includes(e.cat)).map(e => e.name).filter(Boolean))].sort();
-    $('names').innerHTML = nameSrc.map(n => '<option value="' + esc(n) + '">').join('');
+    namesFor = '';
+    drawNames();
     const notes = [...new Set(uniq('note').map(stripPrefix).filter(Boolean))].sort();
     $('notes').innerHTML = notes.map(n => '<option value="' + esc(n) + '">').join('');
     drawList();
